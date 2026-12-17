@@ -81,6 +81,14 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }
   const patchArea = (i: number, patch: Partial<AreaOption>) =>
     setDraft(d => d && ({ ...d, areas: d.areas.map((a, k) => k === i ? { ...a, ...patch } : a) }));
 
+  /** 「＋ 添加从站」两处入口共用：标题栏常驻 + 从站列表末尾，滚动时不会被遮挡 */
+  const addSlave = (li: number) => setDraft(d => d && ({
+    ...d,
+    links: d.links.map((l, k) => k === li
+      ? { ...l, slaves: [...l.slaves, emptyChannel(l, d.links)] }
+      : l),
+  }));
+
   const removeLink = (i: number) => setDraft(d => d && ({ ...d, links: d.links.filter((_, k) => k !== i) }));
   const removeChannel = (li: number, ci: number) =>
     setDraft(d => d && ({
@@ -183,7 +191,7 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }
         <div className="modal-body lk-body">
           <ParamStateHint />
           <div className="lk-toolbar">
-            <span className="lk-hint">链路参数与从站点位均可编辑；「独立阈值」勾选后覆盖全局报警阈值</span>
+            <span className="lk-hint">内容在弹窗内滚动即可看全；每条链路标题栏常驻「＋ 添加从站」；「独立阈值」勾选后覆盖全局报警阈值</span>
             <button className="btn" onClick={() => setAreasOpen(v => !v)}>🏭 厂区管理</button>
             <button className="btn" onClick={() => setDraft(d => d && ({ ...d, links: [...d.links, emptyLink(d.links)] }))}>＋ 添加链路</button>
           </div>
@@ -221,6 +229,8 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }
                       {testingId === l.linkId ? '探测中…' : '测试连接'}
                     </button>
                   )}
+                  <button className="btn lk-head-add" title={`为 ${l.linkId} 添加从站通道`}
+                    onClick={() => addSlave(li)}>＋ 添加从站</button>
                   <button className="btn danger" onClick={() => removeLink(li)}>删除链路</button>
                   <span className={`lk-state ${l.enabled ? 'on' : ''}`}>{l.enabled ? '已启用' : '已停用'}</span>
                   {testResults[l.linkId] && (
@@ -266,8 +276,8 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }
                       </div>
                     );
                   })}
-                  <button className="btn lk-add-slave"
-                    onClick={() => patchLink(li, { slaves: [...l.slaves, emptyChannel(l, draft.links)] })}>＋ 添加从站通道</button>
+                  <button className="btn lk-add-slave" title={`为 ${l.linkId} 添加从站通道`}
+                    onClick={() => addSlave(li)}>＋ 添加从站通道</button>
                 </div>
               </section>
             );
