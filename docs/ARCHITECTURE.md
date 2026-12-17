@@ -51,7 +51,7 @@
 | 顶栏（时钟 / 待处理 15 / 标题 / SYSTEM ONLINE） | `features/header` | `/snapshot.overview` + 本地时钟 + 连接状态 |
 | 图例条（等级色 / 实时播报） | `features/legend` | `/snapshot.legend`、`broadcastText` |
 | 左侧实况概况（在线点位 418 / 总数 420） | `features/overview` | `/snapshot.overview` |
-| 六组「传感器 + 风机」卡片（三条斜切信息条） | `features/point-cards` + `fan-control` | `/snapshot.points` + 三态 GIF |
+| 六组「传感器 + 风机」卡片（三条斜切信息条） | `features/point-cards` + `fan-control` | `/snapshot.points` + 三态 GIF；静电压统一按 **V** 显示，正数带 `+`、负数带 `-`、判级按 `|V|` |
 | 点位详情弹窗（新增，参照桌面工具 detail-modal） | `features/point-detail`（`Gauge` / `TrendChart`） | `/points/:id/detail`、`/points/:id/history` |
 | 底部「实时点位静电数据」表 | `features/realtime-table` | `/snapshot.readings` |
 | 底部「实时点位离线消息」表 | `features/offline-table` | `/snapshot.offlineEvents` |

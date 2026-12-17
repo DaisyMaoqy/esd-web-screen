@@ -1,4 +1,4 @@
-import { FAN_GIF, FAN_STATE_CLASS, FAN_VALUE_CLASS, LEVEL_CLASS, fieldCardText } from '../../core/format.js';
+import { FAN_GIF, FAN_STATE_CLASS, FAN_VALUE_CLASS, LEVEL_CLASS, cardVoltageText } from '../../core/format.js';
 import type { PointSnapshot } from '../../types/domain.js';
 import { FanControl } from '../fan-control/FanControl.js';
 
@@ -43,7 +43,7 @@ export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenD
         {baseHTML}
       </div>
       <div className="info-col">
-        <div className="bar"><div className="bar-in"><span className="bar-label">当前电场值：</span><span className="bar-value">{fieldCardText(point.fieldV)}<small>v/m</small></span></div></div>
+        <div className="bar"><div className="bar-in"><span className="bar-label">当前静电压：</span><span className={`bar-value ${point.online ? LEVEL_CLASS[point.level] : ''}`}>{point.online ? cardVoltageText(point.fieldV) : '--'}<small>V</small></span></div></div>
         <div className="bar"><div className="bar-in"><span className="bar-label">当前告警级别：</span><span className={`bar-value ${LEVEL_CLASS[point.level]}`}>{point.levelLabel}</span></div></div>
         <div className="bar"><div className="bar-in"><span className="bar-label">当前风机状态：</span><span className={`bar-value ${FAN_VALUE_CLASS[point.fanStatus]}`}>{point.fanLabel}</span></div></div>
         <FanControl point={point} authed={authed} onNeedLogin={onNeedLogin} onNotify={onNotify} />
