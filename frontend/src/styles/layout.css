@@ -1,15 +1,30 @@
 /* 主区 */
 .main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(180px,15%) 1fr;gap:10px}
-.side{display:flex;flex-direction:column}
-.side .panel{flex:1}
-.side-metrics{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:6px 0}
-.metric{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%}
-.m-ico{width:clamp(42px,3.4vw,58px);height:clamp(42px,3.4vw,58px);border-radius:50%;display:grid;place-items:center;border:1px solid rgba(80,190,255,.65);background:radial-gradient(circle,rgba(25,95,160,.55),rgba(6,26,50,.3));box-shadow:0 0 16px rgba(47,168,255,.35),inset 0 0 14px rgba(47,168,255,.25)}
-.m-ico svg{width:56%;height:56%;fill:none;stroke:var(--cyan);stroke-width:2;filter:drop-shadow(0 0 6px rgba(120,220,255,.8))}
-.m-num{font-family:Consolas,monospace;font-size:clamp(24px,2.1vw,36px);color:var(--white);line-height:1;text-shadow:0 0 14px rgba(90,200,255,.8)}
-.m-lab{font-size:clamp(10px,.75vw,12px);color:var(--muted);letter-spacing:1px}
-.m-div{width:70%;height:1px;background:linear-gradient(90deg,transparent,rgba(47,168,255,.5),transparent)}
-.side-foot{font-size:10px;color:var(--muted);text-align:center;line-height:1.7;letter-spacing:.5px}
+/* 左列：实时概况 + 静电报警统计（对齐桌面项目 col-left.html / 30-kpi.css 版式） */
+.side{display:flex;flex-direction:column;gap:8px;min-height:0}
+.side .panel{flex:1;min-height:0;display:flex;flex-direction:column}
+.side .p-head{flex:none}
+.side-body{flex:1;min-height:0;height:auto;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:8px 10px}
+.side-body::-webkit-scrollbar{width:5px}
+.side-body::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#39a9ff,#1e6fb5);border-radius:4px}
+.kpi-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.kpi-card{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 6px;border:1px solid rgba(56,189,248,.16);border-radius:7px;background:radial-gradient(circle at 50% 25%,rgba(20,80,140,.24),rgba(6,22,44,.2))}
+.kpi-ico{width:clamp(26px,2.3vw,40px);height:clamp(26px,2.3vw,40px);border-radius:50%;display:grid;place-items:center;border:1px solid currentColor;background:radial-gradient(circle,rgba(30,90,150,.3),rgba(6,26,50,.25));box-shadow:0 0 12px rgba(47,168,255,.18)}
+.kpi-ico svg{width:56%;height:56%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.kpi-num{font-family:Consolas,monospace;font-size:clamp(16px,1.45vw,26px);line-height:1.05;color:var(--white);text-shadow:0 0 12px rgba(90,200,255,.55);font-variant-numeric:tabular-nums}
+.kpi-lbl{font-size:clamp(9px,.7vw,12px);color:var(--muted);letter-spacing:.5px;white-space:nowrap}
+.c-blue{color:#38bdf8}.c-gray{color:#94a3b8}.c-green{color:#34d399}
+.c-yellow{color:#fbbf24}.c-orange{color:#fb923c}.c-red{color:#fb7185}
+.kpi-card.c-blue{border-color:rgba(56,189,248,.3)}.kpi-card.c-gray{border-color:rgba(148,163,184,.25)}
+.kpi-card.c-green{border-color:rgba(52,211,153,.3)}.kpi-card.c-yellow{border-color:rgba(251,191,36,.32)}
+.kpi-card.c-orange{border-color:rgba(251,146,60,.32)}.kpi-card.c-red{border-color:rgba(251,113,133,.32)}
+.gls-footer{display:flex;flex-direction:column;gap:5px;font-size:10px;color:var(--muted)}
+.gls-line{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px}
+.gls-lbl,.gls-val{white-space:nowrap;font-size:10px}
+.gls-val{font-family:Consolas,monospace;color:#a5edff}
+.gls-bar{height:4px;border-radius:3px;background:rgba(47,168,255,.14);overflow:hidden}
+.gls-bar span{display:block;height:100%;background:linear-gradient(90deg,#22d3ee,#0ea5e9);border-radius:3px;transition:width .4s}
+.side-foot{font-size:10px;color:var(--muted);text-align:center;line-height:1.6;letter-spacing:.3px;margin-top:auto}
 .side-foot b{color:var(--cyan);font-weight:400}
 
 /* 六组卡片网格 */

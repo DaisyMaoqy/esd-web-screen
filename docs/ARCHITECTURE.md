@@ -50,7 +50,7 @@
 |---|---|---|
 | 顶栏（时钟 / 待处理 15 / 标题 / SYSTEM ONLINE） | `features/header` | `/snapshot.overview` + 本地时钟 + 连接状态 |
 | 图例条（等级色 / 实时播报） | `features/legend` | `/snapshot.legend`、`broadcastText` |
-| 左侧实况概况（在线点位 418 / 总数 420） | `features/overview` | `/snapshot.overview` |
+| 左列「实时概况 + 静电报警统计」（在线传感器/离线/接入点位/在线率 + 两条细条；一/二/三级报警/峰值(V)） | `features/overview` | `/snapshot.overview` 派生 KPI（口径对齐桌面工具 `kpi.js`，`peakV` 取 `TrendBuffer` 近 2 分钟窗口最大 `|V|`） |
 | 六组「传感器 + 风机」卡片（三条斜切信息条） | `features/point-cards` + `fan-control` | `/snapshot.points` + 三态 GIF；静电压统一按 **V** 显示，正数带 `+`、负数带 `-`、判级按 `|V|` |
 | 点位详情弹窗（新增，参照桌面工具 detail-modal） | `features/point-detail`（`Gauge` / `TrendChart`） | `/points/:id/detail`、`/points/:id/history` |
 | 底部「实时点位静电数据」表 | `features/realtime-table` | `/snapshot.readings` |
@@ -65,7 +65,7 @@
 | 取舍 | 说明 |
 |---|---|
 | 不引入 Redis / ORM / WebSocket | 单实例大屏 + 6s 轮询足够；SSE 比 WS 轻、穿 Nginx 简单 |
-| 采样数据不落本地 | 避免与第三方库双写；历史回放已转发第三方接口，实时趋势只做进程内滚动缓存（非持久化、不形成第二数据源） |
+| 采样数据不落本地 | 避免与第三方库双写；历史回放已转发第三方接口，实时趋势与左列峰值只做进程内滚动缓存（非持久化、不形成第二数据源） |
 | 自动联动默认关闭 | 继电器属物理动作，必须显式开启；滞回 + 60s 节流防抖动 |
 | 真实继电器默认关闭 | 默认模拟模式只记录不驱动，现场未联调完成前不会误动作设备 |
 | 切换继电器配置前安全停机 | 用旧链路先停机再落库，停机失败即阻断保存，避免配置已改设备仍在运行 |

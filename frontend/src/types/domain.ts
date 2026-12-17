@@ -13,9 +13,12 @@ export interface Reading {
   temperature: string; humidity: string; time: string;
 }
 export interface OfflineEvent { id: string; area: string; point: string; status: string; time: string }
+/** 左列「实时概况 / 静电报警统计」派生指标，口径对齐桌面工具 kpi.js */
 export interface Overview {
-  onlinePoints: number; totalPoints: number; pending: number;
-  refreshSeconds: number; networkStatus: string;
+  onlinePoints: number; offlinePoints: number; totalPoints: number;
+  onlineRate: number; normalRate: number;
+  level1: number; level2: number; level3: number; peakV: number;
+  pending: number; refreshSeconds: number; networkStatus: string;
 }
 export interface LevelConfig { level1: number; level2: number; level3: number }
 export interface BuzzerConfig { enabled: boolean; lv1: boolean; lv2: boolean; lv3: boolean }

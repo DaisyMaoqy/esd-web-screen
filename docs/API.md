@@ -51,7 +51,7 @@ Base：`/api/v1`。成功响应 `{ "code":0, "message":"ok", "data":..., "reques
 // GET /snapshot → data
 {
   "ts": "2026-12-17T06:31:08.128Z",
-  "overview": { "onlinePoints":6, "totalPoints":6, "pending":15, "refreshSeconds":6, "networkStatus":"监测网络运行正常" },
+  "overview": { "onlinePoints":6, "offlinePoints":0, "totalPoints":6, "onlineRate":100, "normalRate":83.33, "level1":1, "level2":0, "level3":0, "peakV":2010, "pending":15, "refreshSeconds":6, "networkStatus":"监测网络运行正常" },
   "points": [{
     "id":"P01", "code":"SENSOR · FAN 01", "area":"CELL", "name":"IN_CV",
     "fieldV":-176.2, "level":0, "levelLabel":"无",
@@ -66,6 +66,16 @@ Base：`/api/v1`。成功响应 `{ "code":0, "message":"ok", "data":..., "reques
 ```
 
 **静电压单位与正负规则**（全站一致，参照桌面工具 `detail.js` / `ticker.js` 与点位卡片 `-204V` 实物）：`fieldV` / `valueV` / 趋势 `v` / 历史 `v` 的单位均为 **V**（第三方需自行完成 kV→V 换算）；显示时正数带 `+`、负数保留 `-`、0 不带符号；报警等级一律按 `|V|` 与阈值比较，正负号只表示极性。峰值(V) 为绝对值统计，显示千分位、不带符号。
+
+**`overview` 派生指标口径**（与桌面工具 `kpi.js` 一致，由本轮第三方快照点位 + 进程内趋势缓存实时计算，不落库）：
+
+| 字段 | 口径 |
+|---|---|
+| `onlinePoints` / `offlinePoints` / `totalPoints` | 在线传感器 / 离线 / 接入点位（配置总数） |
+| `onlineRate` | 在线 / 接入点位 × 100（%） |
+| `normalRate` | 在线且 `level=0` 的点位 / 在线点位 × 100（%） |
+| `level1` / `level2` / `level3` | 当前各级报警点位数 |
+| `peakV` | 近 2 分钟滚动窗口内全场最大 `|V|`，窗口为空时保底取当前瞬时值 |
 
 ```jsonc
 // PUT /fans/:id/config 请求体（配置弹窗「点位风机配置 → 继电器设置」）
@@ -204,7 +214,7 @@ Base：`/api/v1`。成功响应 `{ "code":0, "message":"ok", "data":..., "reques
 
 | 用途 | 方法 | 默认路径 | 响应 |
 |---|---|---|---|
-| 点位快照 | GET | `/monitor/snapshot` | `{points:[{id,code,area,name,fieldV,fanStatus,online,temperature,humidity,updatedAt}], overview:{pending,networkStatus}}` |
+| 点位快照 | GET | `/monitor/snapshot` | `{points:[{id,code,area,name,fieldV(V),fanStatus,online,temperature,humidity,updatedAt}], overview:{pending,networkStatus}}`；左列 KPI 由本系统按 `overview` 派生口径实时计算，无需第三方提供 |
 | 实时数据 | GET | `/monitor/readings?limit=12` | `{readings:[{id,area,point,valueV,temperature,humidity,time}]}` 或数组 |
 | 离线消息 | GET | `/monitor/offline?limit=12` | `{offlineEvents:[{id,area,point,status,time}]}` 或数组 |
 | 点位历史回放 | GET | `/monitor/history?pointId=&from=&to=&limit=` | `{rows:[{t,v,temperature,humidity}]}` 或数组；`v` 单位 V（第三方需完成 kV→V 换算，本系统不再乘 1000），`level` 由本服务按当前阈值重算 |
