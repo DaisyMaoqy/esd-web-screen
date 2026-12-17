@@ -102,3 +102,40 @@ curl http://127.0.0.1:8080/api/v1/ready
 7. 第三方参数接口是否提供 **PUT 写回**（仅读时设 `UPSTREAM_PARAMS_WRITE=readonly`，编辑返回明确提示），以及是否有**版本历史接口**（当前「恢复上一版」由网关在进程内存留上一版并写回）。
 8. 第三方参数接口是否需要鉴权以外的额外请求头/签名（当前统一 `Bearer <UPSTREAM_TOKEN>`）。
 9. **历史回放接口** `GET {UPSTREAM_HISTORY_PATH}?pointId=&from=&to=&limit=` 的路径、字段名与单位（约定 `v` 为 V，等级由本系统按当前阈值重算；别名只需改 `normalizeHistory`），以及查询跨度/单次条数上限（当前 ≤ 3 年、≤ `HISTORY_MAX_ROWS`=5000）。
+
+## 七、分支与提交规范
+
+### 7.1 分支职责
+
+| 分支 | 定位 | 来源 / 去向 | 直接提交 |
+|---|---|---|---|
+| `main` | 对外交付的稳定版本，第三方按此拉取或打包 | 只接受 `release/YYYY-MM` 合并 | 禁止 |
+| `dev` | 日常集成分支，所有改动先落到 dev | 长期存在，月末拉出当月 release | 允许 |
+| `release/YYYY-MM` | 当月迭代/交付分支，如 `release/2026-12` | 从 `dev` 拉出，验收后合并回 `main`，可打 `vYYYY.MM.x` 标签 | 仅修复缺陷 |
+| `feature/<功能名>` | 单个较大功能的短生命周期分支（可选） | 从 `dev` 拉出，完成后合并回 `dev` 并删除 | 允许 |
+
+**当前分支状态（2026-12）**：`main` = `a7fd417`（首版 + 点位详情 + 三项调整的混合提交，已发布，保持不动）；`release/2026-12` 基于 `8a4a1c6` 把该混合提交拆成 3 个功能提交（`147c793` / `d15101e` / `01d136e`），**文件树与 `main` 完全一致，仅历史更细**；`dev` 在 `release/2026-12` 之上追加本规范章节。两组历史内容等价、SHA 不同，后续用普通 `merge` 汇合即可，**禁止对已发布的 `main` 做 rebase / force push**。
+
+### 7.2 提交粒度：一次提交只做一件事
+
+- 一个功能 = 一个提交：该功能涉及的前端组件、后端接口、类型定义、冒烟断言与文档说明**一起提交**，保证每个提交都能独立通过 `tsc` / `build` / `smoke`。
+- 互不相关的功能不得合并提交；若已误混，在**未发布分支**上按功能拆成多个提交后再合并。
+- 本轮拆分即为范例：`feat(ui)` 静电压 V 口径 → `feat(overview)` 左列双 KPI → `fix(link-config)` 弹窗滚动，三个提交各自可独立回退。
+- 纯文档、纯格式、纯依赖变更单独用 `docs` / `style` / `chore`，不与功能代码混提。
+
+### 7.3 提交信息格式
+
+```
+<type>(<scope>): <一句话说明>
+
+- 分点说明「做了什么 / 为什么」，不写空话
+```
+
+`type`：`feat` / `fix` / `docs` / `refactor` / `test` / `chore` / `perf`；`scope` 常用 `ui`、`overview`、`point-detail`、`link-config`、`auth`、`upstream`、`api`、`deploy`、`smoke`。
+
+### 7.4 日常流程
+
+1. 在 `dev`（或 `feature/<功能名>`）按功能提交；`.env`、`backend/data/`、构建产物不入库。
+2. 提交前后端类型检查与构建、冒烟测试：`cd backend && npm run build && SMOKE_PASSWORD=... npm run smoke`、`cd frontend && npx tsc --noEmit && npm run build`。
+3. 当月验收前由 `dev` 拉出 / 更新 `release/YYYY-MM`，只补缺陷修复；验收通过合并回 `main`。
+4. 推送：`git push origin dev`、`git push origin release/YYYY-MM`；`main` 只在合并后推送。
