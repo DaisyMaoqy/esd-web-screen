@@ -1,0 +1,221 @@
+import { useEffect, useState } from 'react';
+import { api, friendlyError } from '../../api/client.js';
+import type { FanConfig, FanConfigInput, GlobalConfig, RelayTestResult, ScreenSnapshot } from '../../types/domain.js';
+import { ParamStateHint } from './ParamStateHint.js';
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  snapshot: ScreenSnapshot | null;
+  authed: boolean;
+  onNeedLogin: () => void;
+  onNotify: (msg: string | null) => void;
+}
+
+const DEFAULT_GLOBAL: GlobalConfig = {
+  levels: { level1: 200, level2: 600, level3: 1300 },
+  buzzer: { enabled: false, lv1: true, lv2: true, lv3: true },
+};
+/** 默认模拟模式：只记录不驱动，避免误动作真实设备 */
+const DEFAULT_FAN: FanConfigInput = {
+  enabled: true, autoMode: false, startThresholdV: 500, stopThresholdV: 200,
+  relay: { enabled: false, host: '', port: 3022, slaveId: 1, doChannel: 1, reverseDirection: false },
+};
+
+/** 配置弹窗：保留全局阈值 / 声音提醒，新增「点位风机配置」（开关 + 阈值 + 继电器设置） */
+export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNotify }: Props) {
+  const [globalCfg, setGlobalCfg] = useState<GlobalConfig>(DEFAULT_GLOBAL);
+  const [fanConfigs, setFanConfigs] = useState<FanConfig[]>([]);
+  const [selectedId, setSelectedId] = useState<string>('');
+  const [draft, setDraft] = useState<FanConfigInput>(DEFAULT_FAN);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<RelayTestResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null); setTestResult(null);
+    Promise.all([api.getConfig(), api.getFanConfigs()]).then(([g, list]) => {
+      setGlobalCfg(g); setFanConfigs(list);
+      const id = list[0]?.pointId ?? snapshot?.points[0]?.id ?? '';
+      setSelectedId(id);
+      const hit = list.find(c => c.pointId === id);
+      setDraft(hit ? {
+        enabled: hit.enabled, autoMode: hit.autoMode,
+        startThresholdV: hit.startThresholdV, stopThresholdV: hit.stopThresholdV, relay: hit.relay,
+      } : DEFAULT_FAN);
+    }).catch(e => setError(friendlyError(e)));
+  }, [open, snapshot?.points.length]);
+
+  if (!open) return null;
+
+  const pickPoint = (id: string) => {
+    setSelectedId(id); setTestResult(null);
+    const hit = fanConfigs.find(c => c.pointId === id);
+    setDraft(hit ? {
+      enabled: hit.enabled, autoMode: hit.autoMode,
+      startThresholdV: hit.startThresholdV, stopThresholdV: hit.stopThresholdV, relay: hit.relay,
+    } : DEFAULT_FAN);
+  };
+
+  const setRelay = (k: keyof FanConfigInput['relay'], v: number | boolean | string) => {
+    setTestResult(null);
+    setDraft(d => ({ ...d, relay: { ...d.relay, [k]: v } as FanConfigInput['relay'] }));
+  };
+
+  /** 前置校验与后端 zod 同口径，减少无谓往返 */
+  const validate = (): string | null => {
+    const { level1, level2, level3 } = globalCfg.levels;
+    if (!(level1 > 0 && level1 < level2 && level2 < level3 && level3 <= 3000)) return '全局阈值须满足 0 < 一级 < 二级 < 三级 ≤ 3000';
+    if (draft.startThresholdV <= draft.stopThresholdV) return '启动阈值须大于停止阈值（滞回，避免继电器抖动）';
+    const r = draft.relay;
+    if (r.enabled && !r.host.trim()) return '启用真实继电器时必须填写串口服务器 IP';
+    if (!Number.isInteger(r.port) || r.port < 1 || r.port > 65535) return '端口须为 1~65535';
+    if (!Number.isInteger(r.slaveId) || r.slaveId < 1 || r.slaveId > 247) return 'Modbus 从站地址须为 1~247';
+    if (!Number.isInteger(r.doChannel) || r.doChannel < 1 || r.doChannel > 4) return 'DO 路号须为 1~4';
+    if (!selectedId) return '请先选择一个点位';
+    return null;
+  };
+
+  const testConnection = async () => {
+    const bad = validate();
+    if (bad) { setError(bad); return; }
+    if (!authed) { onNeedLogin(); return; }
+    setTesting(true); setError(null); setTestResult(null);
+    try {
+      setTestResult(await api.testRelay(selectedId, draft.relay));
+    } catch (e) { setError(friendlyError(e)); }
+    finally { setTesting(false); }
+  };
+
+  const save = async () => {
+    const bad = validate();
+    if (bad) { setError(bad); return; }
+    if (!authed) { onNeedLogin(); return; }
+    setSaving(true); setError(null);
+    try {
+      await api.saveConfig(globalCfg);
+      const saved = await api.saveFanConfig(selectedId, draft);
+      setFanConfigs(list => [...list.filter(c => c.pointId !== saved.pointId), saved]);
+      onNotify('配置已保存并立即生效（无需重启）');
+      onClose();
+    } catch (e) { setError(friendlyError(e)); }
+    finally { setSaving(false); }
+  };
+
+  const tryBeep = () => {
+    try {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.frequency.value = 880; gain.gain.value = 0.06;
+      osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.18);
+      setTimeout(() => void ctx.close(), 400);
+    } catch { /* 浏览器未解锁音频时忽略 */ }
+  };
+
+  const point = snapshot?.points.find(p => p.id === selectedId);
+
+  return (
+    <div className="modal-mask" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal config-modal">
+        <div className="modal-head">
+          <div><div className="modal-title">⚙ 系统配置</div><div className="modal-sub">全局报警阈值 · 声音提醒 · 点位风机（开关 / 阈值 / 继电器设置）</div></div>
+          <button className="modal-close" onClick={onClose}>✕</button>
+        </div>
+        <div className="modal-body cfg-body">
+          <ParamStateHint />
+
+          <section className="cfg-section">
+            <div className="cfg-title">全局默认报警阈值（V）<span>量程 ±3000V，按绝对值判级</span></div>
+            <div className="cfg-row">
+              <label>一级(黄)<input type="number" min={1} max={3000} value={globalCfg.levels.level1} onChange={e => setGlobalCfg(c => ({ ...c, levels: { ...c.levels, level1: Number(e.target.value) } }))} /></label>
+              <label>二级(橙)<input type="number" min={1} max={3000} value={globalCfg.levels.level2} onChange={e => setGlobalCfg(c => ({ ...c, levels: { ...c.levels, level2: Number(e.target.value) } }))} /></label>
+              <label>三级(红)<input type="number" min={1} max={3000} value={globalCfg.levels.level3} onChange={e => setGlobalCfg(c => ({ ...c, levels: { ...c.levels, level3: Number(e.target.value) } }))} /></label>
+            </div>
+          </section>
+
+          <section className="cfg-section">
+            <div className="cfg-title">声音提醒<span>报警触发时按等级节奏提示</span></div>
+            <div className="cfg-row wrap">
+              <label className="chk"><input type="checkbox" checked={globalCfg.buzzer.enabled} onChange={e => setGlobalCfg(c => ({ ...c, buzzer: { ...c.buzzer, enabled: e.target.checked } }))} />总开关</label>
+              <label className="chk"><input type="checkbox" checked={globalCfg.buzzer.lv1} onChange={e => setGlobalCfg(c => ({ ...c, buzzer: { ...c.buzzer, lv1: e.target.checked } }))} />一级(黄)</label>
+              <label className="chk"><input type="checkbox" checked={globalCfg.buzzer.lv2} onChange={e => setGlobalCfg(c => ({ ...c, buzzer: { ...c.buzzer, lv2: e.target.checked } }))} />二级(橙)</label>
+              <label className="chk"><input type="checkbox" checked={globalCfg.buzzer.lv3} onChange={e => setGlobalCfg(c => ({ ...c, buzzer: { ...c.buzzer, lv3: e.target.checked } }))} />三级(红)</label>
+              <button className="btn" onClick={tryBeep}>🔔 试听</button>
+            </div>
+          </section>
+
+          <section className="cfg-section grow">
+            <div className="cfg-title">点位风机配置<span>开关 · 启停阈值 · 继电器设置</span></div>
+            <div className="cfg-point-pick">
+              <label>选择点位
+                <select value={selectedId} onChange={e => pickPoint(e.target.value)}>
+                  {(snapshot?.points ?? []).map(p => <option key={p.id} value={p.id}>{p.area} · {p.name}（{p.id}）</option>)}
+                </select>
+              </label>
+              {point && <span className="cfg-point-meta">当前状态：{point.fanLabel} · 电场值 {point.fieldV.toFixed(1)}V</span>}
+            </div>
+
+            <div className="cfg-grid">
+              <div className="cfg-group">
+                <div className="cfg-group-title">运行状态开关</div>
+                <label className="chk"><input type="checkbox" checked={draft.enabled} onChange={e => setDraft(d => ({ ...d, enabled: e.target.checked }))} />启用该点位风机（停用后拒绝一切控制命令）</label>
+                <label className="chk"><input type="checkbox" checked={draft.autoMode} onChange={e => setDraft(d => ({ ...d, autoMode: e.target.checked }))} />按阈值自动联动（默认关闭，60s 节流）</label>
+                <label>启动阈值(V)<input type="number" min={1} max={3000} value={draft.startThresholdV} onChange={e => setDraft(d => ({ ...d, startThresholdV: Number(e.target.value) }))} /></label>
+                <label>停止阈值(V)<input type="number" min={0} max={3000} value={draft.stopThresholdV} onChange={e => setDraft(d => ({ ...d, stopThresholdV: Number(e.target.value) }))} /></label>
+              </div>
+
+              <div className="cfg-group relay-group">
+                <div className="cfg-group-title">继电器设置</div>
+                <div className="cfg-note">设置串口服务器的网络地址与风机所接的 DO 路号。保存后立即生效，无需重启；切换前会先安全停机。可先点「测试连接」确认网络通畅。</div>
+
+                <div className="cfg-field">
+                  <label className="chk"><input type="checkbox" checked={draft.relay.enabled} onChange={e => setRelay('enabled', e.target.checked)} />启用真实继电器</label>
+                  <small>关闭则回到模拟模式（只记录命令、更新大屏，不驱动设备）</small>
+                </div>
+                <div className="cfg-field">
+                  <label>服务器 IP<input value={draft.relay.host} maxLength={64} placeholder="192.168.1.233" onChange={e => setRelay('host', e.target.value)} /></label>
+                  <small>串口服务器（如 SLK-S508R）的 IP 地址</small>
+                </div>
+                <div className="cfg-field">
+                  <label>端口<input type="number" min={1} max={65535} value={draft.relay.port} onChange={e => setRelay('port', Number(e.target.value))} /></label>
+                  <small>开关量 IO 端口，默认 3022</small>
+                </div>
+                <div className="cfg-field">
+                  <label>DO 路号<input type="number" min={1} max={4} value={draft.relay.doChannel} onChange={e => setRelay('doChannel', Number(e.target.value))} /></label>
+                  <small>风机接在第几路继电器输出（1~4）；同一串口服务器下不可重复</small>
+                </div>
+                <div className="cfg-field">
+                  <label>从站地址<input type="number" min={1} max={247} value={draft.relay.slaveId} onChange={e => setRelay('slaveId', Number(e.target.value))} /></label>
+                  <small>Modbus 从站地址，默认 1</small>
+                </div>
+                <div className="cfg-field">
+                  <label className="chk"><input type="checkbox" checked={draft.relay.reverseDirection} onChange={e => setRelay('reverseDirection', e.target.checked)} />反转开关方向</label>
+                  <small>风机接常闭触点时勾选：点「开」改为断开帧、点「关」改为闭合帧</small>
+                </div>
+
+                <div className="cfg-test">
+                  <button className="btn" disabled={testing || !selectedId} onClick={testConnection}>{testing ? '探测中…' : '🔌 测试连接'}</button>
+                  {testResult && (
+                    <span className={testResult.reachable ? 'cfg-test-result ok' : 'cfg-test-result bad'}>
+                      {testResult.reachable ? '✓' : '✕'} {testResult.message}
+                      {testResult.mode === 'simulated' ? ' · 模拟模式' : ''}（{testResult.latencyMs}ms）
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div className="modal-actions">
+            <span className="form-error">{error}</span>
+            {!authed && <button className="btn" onClick={onNeedLogin}>仅管理员可编辑</button>}
+            <button className="btn" onClick={onClose}>关闭</button>
+            <button className="btn primary" disabled={saving || !authed} onClick={save}>{saving ? '保存中…' : '💾 保存设置'}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

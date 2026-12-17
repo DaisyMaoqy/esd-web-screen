@@ -1,0 +1,48 @@
+import { FAN_GIF, FAN_STATE_CLASS, FAN_VALUE_CLASS, LEVEL_CLASS, fieldCardText } from '../../core/format.js';
+import type { PointSnapshot } from '../../types/domain.js';
+import { FanControl } from '../fan-control/FanControl.js';
+
+interface Props {
+  point: PointSnapshot;
+  index: number;
+  authed: boolean;
+  onNeedLogin: () => void;
+  onNotify: (msg: string | null) => void;
+}
+
+const sensorSVG = (
+  <svg className="sensor-svg" viewBox="0 0 64 64">
+    <rect x="20" y="20" width="24" height="24" rx="4" />
+    <path d="M26 20v-7M32 20v-7M38 20v-7M26 44v7M32 44v7M38 44v7M20 26h-7M20 32h-7M20 38h-7M44 26h7M44 32h7M44 38h7" />
+    <circle cx="32" cy="32" r="4" fill="#f2fbff" stroke="none" />
+    <path d="M24 32a8 8 0 0 1 8-8M40 32a8 8 0 0 1-8 8" />
+  </svg>
+);
+
+const baseHTML = <div className="base"><div className="ring2" /><div className="ring1" /><div className="plate" /><div className="cap" /></div>;
+
+/** 单组「传感器 + 风机」卡片：风机工况用 GIF 动态体现 */
+export function PointCard({ point, index, authed, onNeedLogin, onNotify }: Props) {
+  const id = String(index + 1).padStart(2, '0');
+  return (
+    <div className={`card ${point.level === 3 ? 'alert-3' : point.level === 2 ? 'alert-2' : ''}`} data-card={point.id}>
+      <div className="card-tag"><b>{id}</b> / {point.area} · {point.name}</div>
+      <div className="icon-col">
+        <div className="orbit-row">
+          <div className="orbit"><span className="spark s1" /><span className="spark s2" />{sensorSVG}</div>
+          <div className={`orbit fan ${FAN_STATE_CLASS[point.fanStatus]}`}>
+            <img className="fan-gif" src={FAN_GIF[point.fanStatus]} alt={`风机${point.fanLabel}`} />
+          </div>
+        </div>
+        {baseHTML}
+      </div>
+      <div className="info-col">
+        <div className="bar"><div className="bar-in"><span className="bar-label">当前电场值：</span><span className="bar-value">{fieldCardText(point.fieldV)}<small>v/m</small></span></div></div>
+        <div className="bar"><div className="bar-in"><span className="bar-label">当前告警级别：</span><span className={`bar-value ${LEVEL_CLASS[point.level]}`}>{point.levelLabel}</span></div></div>
+        <div className="bar"><div className="bar-in"><span className="bar-label">当前风机状态：</span><span className={`bar-value ${FAN_VALUE_CLASS[point.fanStatus]}`}>{point.fanLabel}</span></div></div>
+        <FanControl point={point} authed={authed} onNeedLogin={onNeedLogin} onNotify={onNotify} />
+      </div>
+      <div className="card-id">{point.code}</div>
+    </div>
+  );
+}

@@ -1,0 +1,50 @@
+/* 串口服务器配置（采集链路 / 从站通道） */
+.link-modal{width:1180px;max-width:96vw;height:88vh}
+.lk-body{display:flex;flex-direction:column;gap:10px}
+.lk-toolbar{display:flex;align-items:center;gap:10px;justify-content:flex-end;position:sticky;top:0;z-index:2;background:rgba(6,24,46,.95);padding:4px 0}
+.lk-hint{margin-right:auto;color:var(--muted);font-size:11px}
+.btn.danger{border-color:rgba(255,74,85,.5);color:#ff9aa2}
+.btn.danger:hover:not(:disabled){background:rgba(255,74,85,.18)}
+
+.lk-areas{border:1px solid rgba(56,189,248,.25);border-radius:6px;background:rgba(8,28,56,.5);padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.lk-areas-title{color:#a5edff;font-size:12px;font-weight:600}
+.lk-areas-title span{color:var(--muted);font-weight:400;font-size:11px;margin-left:10px}
+.lk-area-row{display:flex;align-items:center;gap:12px}
+.lk-area-row label{display:flex;align-items:center;gap:6px;color:#bcd9f2;font-size:12px}
+.lk-area-row input{width:180px;padding:4px 8px;background:rgba(0,30,60,.7);border:1px solid rgba(56,189,248,.35);border-radius:4px;color:var(--white);font-size:12px}
+.lk-areas>.btn{align-self:flex-start}
+
+.lk-card{border:1px solid rgba(56,189,248,.22);border-radius:6px;background:rgba(8,28,56,.42);overflow:hidden}
+.lk-card.lk-disabled{border-color:rgba(95,118,145,.28);background:rgba(6,18,36,.45);opacity:.62}
+.lk-card-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:9px 12px;background:rgba(10,40,76,.5);border-bottom:1px solid rgba(47,168,255,.18)}
+.lk-id{color:#8fe6ff;font-weight:700;font-size:13px;min-width:28px}
+.lk-card-head label{display:flex;align-items:center;gap:4px;color:#a5edff;font-size:11.5px}
+.lk-card-head label.chk{cursor:pointer}
+.lk-card-head input[type=number],.lk-card-head input[type=text],.lk-card-head input:not([type]){width:64px;padding:4px 6px;background:rgba(0,30,60,.7);border:1px solid rgba(56,189,248,.35);border-radius:4px;color:var(--white);font-size:11.5px}
+.lk-card-head label:first-of-type input{width:124px}
+.lk-card-head input:focus,.lk-slave input:focus,.lk-slave select:focus{outline:none;border-color:#39a9ff;box-shadow:0 0 6px rgba(57,169,255,.45)}
+.lk-state{margin-left:auto;color:#7b93ad;font-size:11px;border:1px solid rgba(123,147,173,.4);padding:2px 8px;border-radius:3px}
+.lk-state.on{color:var(--green);border-color:rgba(99,216,176,.5)}
+.lk-test{font-size:11px;flex-basis:100%;line-height:1.4}
+.lk-test.ok{color:var(--green)}
+.lk-test.bad{color:#ff9a6a}
+
+.lk-slaves{padding:9px 12px 10px 20px;border-left:2px solid rgba(56,189,248,.14);margin-left:8px;display:flex;flex-direction:column;gap:6px}
+.lk-slave{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:rgba(8,28,56,.35);border-radius:4px;padding:5px 8px}
+.lk-slave-tag{color:#5f7691;font-size:11px;min-width:28px}
+.lk-slave input,.lk-slave select{padding:3px 6px;background:rgba(10,30,53,.85);border:1px solid rgba(56,189,248,.2);border-radius:3px;color:var(--cyan);font-size:11.5px}
+.lk-slave input[type=number]{width:50px}
+.lk-slave select{width:92px}
+.lk-slave .lk-device{width:130px}
+.lk-slave .lk-device-id{width:150px}
+.lk-slave .chk{display:flex;align-items:center;gap:3px;color:#a5edff;font-size:11px;white-space:nowrap;cursor:pointer}
+.lk-slave .chk input{accent-color:#39a9ff}
+.lk-dash{color:#5f7691;font-size:12px}
+.lk-levels{display:flex;gap:4px;align-items:center}
+.lk-levels input{width:52px;text-align:center}
+.lk-levels .lv1{border-color:rgba(251,191,36,.5);color:var(--yellow)}
+.lk-levels .lv2{border-color:rgba(251,146,60,.5);color:var(--orange)}
+.lk-levels .lv3{border-color:rgba(251,113,133,.5);color:#fb7185}
+.lk-slave .btn.danger{margin-left:auto;padding:3px 10px}
+.lk-add-slave{align-self:flex-start;padding:4px 12px;border-style:dashed}
+.lk-empty{text-align:center;color:var(--muted);padding:40px 0;font-size:12px}

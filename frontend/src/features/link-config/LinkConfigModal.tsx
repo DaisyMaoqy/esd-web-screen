@@ -1,0 +1,288 @@
+import { useEffect, useState } from 'react';
+import { api, friendlyError } from '../../api/client.js';
+import type {
+  AcqChannel, AcqConfigDoc, AcqLink, AreaOption, LevelConfig, RelayTestResult,
+} from '../../types/domain.js';
+import { ParamStateHint } from '../config-modal/ParamStateHint.js';
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  authed: boolean;
+  onNeedLogin: () => void;
+  onNotify: (msg: string | null) => void;
+}
+
+const DEFAULT_LEVELS: LevelConfig = { level1: 200, level2: 600, level3: 1300 };
+
+/** 点位名称 = 厂区前缀 + 设备名（与桌面工具 splitPointLabel/joinPointLabel 同语义） */
+function splitLabel(label: string, areas: AreaOption[]): { area: string; device: string } {
+  const hit = areas.find(a => a.prefix && label.startsWith(a.prefix));
+  return hit ? { area: hit.prefix, device: label.slice(hit.prefix.length) } : { area: '', device: label };
+}
+
+function nextLinkId(links: AcqLink[]): string {
+  for (let i = 1; i < 100; i++) if (!links.some(l => l.linkId === `L${i}`)) return `L${i}`;
+  return `L${Date.now().toString(36)}`;
+}
+
+function emptyLink(links: AcqLink[]): AcqLink {
+  return {
+    linkId: nextLinkId(links), host: '192.168.1.233', port: 4001,
+    interval: 1000, timeout: 2000, retries: 1, protocol: 'rtu',
+    mock: true, enabled: false, slaves: [],
+  };
+}
+
+function emptyChannel(link: AcqLink, all: AcqLink[]): AcqChannel {
+  const slave = Math.min(247, link.slaves.reduce((m, s) => Math.max(m, s.slave), 0) + 1);
+  const used = new Set(all.flatMap(l => l.slaves.map(s => s.deviceId)));
+  let n = 1;
+  while (used.has(`ESD-NEW-${n}`)) n++;
+  return { slave, deviceId: `ESD-NEW-${n}`, label: '', levels: null };
+}
+
+const numOk = (v: number, min: number, max: number) => Number.isInteger(v) && v >= min && v <= max;
+
+/**
+ * 采集链路配置弹窗：对齐桌面工具「串口服务器配置」——
+ * 每条链路可配 IP/端口/间隔/超时/模拟/启用，每条从站通道可配点位名称、通道 ID 与独立阈值。
+ */
+export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }: Props) {
+  const [draft, setDraft] = useState<AcqConfigDoc | null>(null);
+  const [original, setOriginal] = useState<AcqConfigDoc | null>(null);
+  const [globalLevels, setGlobalLevels] = useState<LevelConfig>(DEFAULT_LEVELS);
+  const [areasOpen, setAreasOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [testResults, setTestResults] = useState<Record<string, RelayTestResult>>({});
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null); setAreasOpen(false); setTestResults({});
+    Promise.all([api.getLinks(), api.getConfig()]).then(([doc, global]) => {
+      setDraft(structuredClone(doc)); setOriginal(structuredClone(doc));
+      setGlobalLevels(global.levels);
+    }).catch(e => setError(friendlyError(e)));
+  }, [open]);
+
+  if (!open || !draft) return null;
+
+  const patchLink = (i: number, patch: Partial<AcqLink>) =>
+    setDraft(d => d && ({ ...d, links: d.links.map((l, k) => k === i ? { ...l, ...patch } : l) }));
+  const patchChannel = (li: number, ci: number, patch: Partial<AcqChannel>) =>
+    setDraft(d => d && ({
+      ...d,
+      links: d.links.map((l, k) => k === li
+        ? { ...l, slaves: l.slaves.map((s, j) => j === ci ? { ...s, ...patch } : s) }
+        : l),
+    }));
+  const patchArea = (i: number, patch: Partial<AreaOption>) =>
+    setDraft(d => d && ({ ...d, areas: d.areas.map((a, k) => k === i ? { ...a, ...patch } : a) }));
+
+  const removeLink = (i: number) => setDraft(d => d && ({ ...d, links: d.links.filter((_, k) => k !== i) }));
+  const removeChannel = (li: number, ci: number) =>
+    setDraft(d => d && ({
+      ...d,
+      links: d.links.map((l, k) => k === li ? { ...l, slaves: l.slaves.filter((_, j) => j !== ci) } : l),
+    }));
+
+  /** 与后端 zod + 业务规则同口径，避免无谓往返 */
+  const validate = (): string | null => {
+    const linkIds = new Set<string>();
+    const deviceIds = new Map<string, string>();
+    for (const l of draft.links) {
+      if (linkIds.has(l.linkId)) return `链路标识「${l.linkId}」重复`;
+      linkIds.add(l.linkId);
+      if (!l.host.trim()) return `${l.linkId}：服务器 IP 不能为空`;
+      if (!numOk(l.port, 1, 65535)) return `${l.linkId}：端口须为 1~65535`;
+      if (!numOk(l.interval, 200, 600000)) return `${l.linkId}：采集间隔须为 200~600000ms`;
+      if (!numOk(l.timeout, 2000, 60000)) return `${l.linkId}：超时须为 2000~60000ms`;
+      const slaves = new Set<number>();
+      for (const s of l.slaves) {
+        if (!numOk(s.slave, 1, 247)) return `${l.linkId}：从站地址须为 1~247`;
+        if (slaves.has(s.slave)) return `${l.linkId}：从站地址 ${s.slave} 重复`;
+        slaves.add(s.slave);
+        if (!s.deviceId.trim()) return `${l.linkId} 从站${s.slave}：通道 ID 不能为空`;
+        if (!s.label.trim() || s.label.length > 32) return `${l.linkId} 从站${s.slave}：点位名称必填且最长 32 字符`;
+        if (deviceIds.has(s.deviceId)) return `通道 ID「${s.deviceId}」与「${deviceIds.get(s.deviceId)}」重复`;
+        deviceIds.set(s.deviceId, `${l.linkId} 从站${s.slave}`);
+        if (s.levels && !(s.levels.level1 > 0 && s.levels.level1 < s.levels.level2
+          && s.levels.level2 < s.levels.level3 && s.levels.level3 <= 3000)) {
+          return `${l.linkId} 从站${s.slave}：独立阈值须满足 0 < 一级 < 二级 < 三级 ≤ 3000`;
+        }
+      }
+    }
+    const prefixes = new Set<string>();
+    for (const a of draft.areas) {
+      if (!a.prefix.trim()) return '厂区编码不能为空';
+      if (prefixes.has(a.prefix)) return `厂区编码「${a.prefix}」重复`;
+      prefixes.add(a.prefix);
+    }
+    return null;
+  };
+
+  const requireWrite = (): boolean => {
+    if (!authed) { onNeedLogin(); return false; }
+    return true;
+  };
+
+  const testLink = async (link: AcqLink) => {
+    const bad = validate();
+    if (bad) { setError(bad); return; }
+    if (!requireWrite()) return;
+    setTestingId(link.linkId); setError(null);
+    try {
+      const r = await api.testLink(link.linkId, link);
+      setTestResults(m => ({ ...m, [link.linkId]: r }));
+    } catch (e) { setError(friendlyError(e)); }
+    finally { setTestingId(null); }
+  };
+
+  const restore = async () => {
+    if (!requireWrite()) return;
+    setSaving(true); setError(null);
+    try {
+      const doc = await api.restoreLinks();
+      setDraft(structuredClone(doc)); setOriginal(structuredClone(doc));
+      setTestResults({});
+      onNotify(`已恢复上一版链路配置（v${doc.version}）`);
+    } catch (e) { setError(friendlyError(e)); }
+    finally { setSaving(false); }
+  };
+
+  const save = async () => {
+    const bad = validate();
+    if (bad) { setError(bad); return; }
+    if (!requireWrite()) return;
+    setSaving(true); setError(null);
+    try {
+      const doc = await api.saveLinks({ links: draft.links, areas: draft.areas });
+      setDraft(structuredClone(doc)); setOriginal(structuredClone(doc));
+      onNotify(`链路配置已保存并立即生效（v${doc.version}）`);
+      onClose();
+    } catch (e) { setError(friendlyError(e)); }
+    finally { setSaving(false); }
+  };
+
+  const enabledCount = draft.links.filter(l => l.enabled).length;
+  const channelCount = draft.links.reduce((n, l) => n + l.slaves.length, 0);
+
+  return (
+    <div className="modal-mask" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal link-modal">
+        <div className="modal-head">
+          <div>
+            <div className="modal-title">🔗 串口服务器配置</div>
+            <div className="modal-sub">设置报警阈值 · 配置采集链路 · 管理从站通道　|　{draft.links.length} 条链路 · {channelCount} 个传感器点位 · {enabledCount} 条启用 · v{draft.version}</div>
+          </div>
+          <button className="modal-close" onClick={onClose}>✕</button>
+        </div>
+
+        <div className="modal-body lk-body">
+          <ParamStateHint />
+          <div className="lk-toolbar">
+            <span className="lk-hint">链路参数与从站点位均可编辑；「独立阈值」勾选后覆盖全局报警阈值</span>
+            <button className="btn" onClick={() => setAreasOpen(v => !v)}>🏭 厂区管理</button>
+            <button className="btn" onClick={() => setDraft(d => d && ({ ...d, links: [...d.links, emptyLink(d.links)] }))}>＋ 添加链路</button>
+          </div>
+
+          {areasOpen && (
+            <section className="lk-areas">
+              <div className="lk-areas-title">厂区管理<span>点位名称 = 厂区编码 + 设备名；下拉显示编码（去掉尾部短横线）</span></div>
+              {draft.areas.map((a, i) => (
+                <div className="lk-area-row" key={i}>
+                  <label>编码<input value={a.prefix} maxLength={16} onChange={e => patchArea(i, { prefix: e.target.value })} /></label>
+                  <label>名称<input value={a.name} maxLength={32} onChange={e => patchArea(i, { name: e.target.value })} /></label>
+                  <button className="btn danger" onClick={() => setDraft(d => d && ({ ...d, areas: d.areas.filter((_, k) => k !== i) }))}>删除</button>
+                </div>
+              ))}
+              <button className="btn" onClick={() => setDraft(d => d && ({ ...d, areas: [...d.areas, { prefix: '', name: '' }] }))}>＋ 添加厂区</button>
+            </section>
+          )}
+
+          {draft.links.length === 0 && <div className="lk-empty">暂无链路，点右上角「＋ 添加链路」</div>}
+
+          {draft.links.map((l, li) => {
+            const disabled = !l.enabled;
+            return (
+              <section className={`lk-card ${disabled ? 'lk-disabled' : ''}`} key={l.linkId}>
+                <div className="lk-card-head">
+                  <span className="lk-id">{l.linkId}</span>
+                  <label>IP<input value={l.host} maxLength={64} onChange={e => patchLink(li, { host: e.target.value })} /></label>
+                  <label>端口<input type="number" min={1} max={65535} value={l.port} onChange={e => patchLink(li, { port: Number(e.target.value) })} /></label>
+                  <label>间隔ms<input type="number" min={200} max={600000} value={l.interval} onChange={e => patchLink(li, { interval: Number(e.target.value) })} /></label>
+                  <label>超时ms<input type="number" min={2000} max={60000} value={l.timeout} onChange={e => patchLink(li, { timeout: Number(e.target.value) })} /></label>
+                  <label className="chk"><input type="checkbox" checked={l.mock} onChange={e => patchLink(li, { mock: e.target.checked })} />模拟模式</label>
+                  <label className="chk"><input type="checkbox" checked={l.enabled} onChange={e => patchLink(li, { enabled: e.target.checked })} />启用链路</label>
+                  {!l.mock && (
+                    <button className="btn" disabled={testingId === l.linkId} onClick={() => void testLink(l)}>
+                      {testingId === l.linkId ? '探测中…' : '测试连接'}
+                    </button>
+                  )}
+                  <button className="btn danger" onClick={() => removeLink(li)}>删除链路</button>
+                  <span className={`lk-state ${l.enabled ? 'on' : ''}`}>{l.enabled ? '已启用' : '已停用'}</span>
+                  {testResults[l.linkId] && (
+                    <span className={testResults[l.linkId].reachable ? 'lk-test ok' : 'lk-test bad'}>
+                      {testResults[l.linkId].reachable ? '✓' : '✕'} {testResults[l.linkId].message}
+                    </span>
+                  )}
+                </div>
+
+                <div className="lk-slaves">
+                  {l.slaves.map((s, ci) => {
+                    const parts = splitLabel(s.label, draft.areas);
+                    return (
+                      <div className="lk-slave" key={`${l.linkId}-${ci}`}>
+                        <span className="lk-slave-tag">从站</span>
+                        <input type="number" min={1} max={247} value={s.slave} title="Modbus 从站地址 1~247"
+                          onChange={e => patchChannel(li, ci, { slave: Number(e.target.value) })} />
+                        <select value={parts.area} title="点位所属厂区编码，来自「厂区管理」"
+                          onChange={e => patchChannel(li, ci, { label: e.target.value + parts.device })}>
+                          <option value="">（无厂区）</option>
+                          {draft.areas.map(a => <option key={a.prefix} value={a.prefix}>{a.prefix.replace(/-+$/, '')}</option>)}
+                        </select>
+                        <span className="lk-dash" style={{ display: parts.area ? '' : 'none' }}>-</span>
+                        <input className="lk-device" value={parts.device} maxLength={32 - parts.area.length}
+                          placeholder="设备名，如 M03A" title="设备名，与厂区编码拼成完整点位名称（最长 32 字符）"
+                          onChange={e => patchChannel(li, ci, { label: parts.area + e.target.value })} />
+                        <input className="lk-device-id" value={s.deviceId} maxLength={32}
+                          placeholder="如 ESD-01" title="通道 ID，所有链路不可重复，重复会导致数据互相覆盖"
+                          onChange={e => patchChannel(li, ci, { deviceId: e.target.value })} />
+                        <label className="chk"><input type="checkbox" checked={s.levels !== null}
+                          onChange={e => patchChannel(li, ci, { levels: e.target.checked ? { ...globalLevels } : null })} />独立阈值</label>
+                        {s.levels && (
+                          <span className="lk-levels">
+                            <input type="number" className="lv1" min={1} max={3000} value={s.levels.level1}
+                              onChange={e => patchChannel(li, ci, { levels: { ...s.levels!, level1: Number(e.target.value) } })} />
+                            <input type="number" className="lv2" min={1} max={3000} value={s.levels.level2}
+                              onChange={e => patchChannel(li, ci, { levels: { ...s.levels!, level2: Number(e.target.value) } })} />
+                            <input type="number" className="lv3" min={1} max={3000} value={s.levels.level3}
+                              onChange={e => patchChannel(li, ci, { levels: { ...s.levels!, level3: Number(e.target.value) } })} />
+                          </span>
+                        )}
+                        <button className="btn danger" title="删除此从站通道" onClick={() => removeChannel(li, ci)}>删除</button>
+                      </div>
+                    );
+                  })}
+                  <button className="btn lk-add-slave"
+                    onClick={() => patchLink(li, { slaves: [...l.slaves, emptyChannel(l, draft.links)] })}>＋ 添加从站通道</button>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
+        <div className="modal-actions">
+          <span className="form-error">{error}</span>
+          {!authed && <button className="btn" onClick={onNeedLogin}>仅管理员可编辑</button>}
+          <button className="btn" disabled={saving} onClick={() => void restore()}>恢复上一版</button>
+          <button className="btn" onClick={() => { setDraft(structuredClone(original)); setTestResults({}); setError(null); }}>重置</button>
+          <button className="btn" onClick={onClose}>关闭</button>
+          <button className="btn primary" disabled={saving || !authed} onClick={() => void save()}>{saving ? '保存中…' : '💾 保存设置'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}

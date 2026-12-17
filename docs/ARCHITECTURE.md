@@ -1,0 +1,79 @@
+# 整体规划与架构说明
+
+## 一、对应图一的实施拓扑
+
+```
+现场（工作现场 / 现场网闸大屏）                外部（域名服务器 + 数据库 + 本系统）
+┌────────────────────────────┐              ┌──────────────────────────────────┐
+│ 传感器 / 风机 / 继电器     │  第三方汇聚   │ 第三方数据接口（传感器+风机数据） │
+│ 串口服务器 / 采集网关      │ ───────────> │ 第三方数据库（时序/配置）        │
+│ 现场网闸大屏               │              │                                  │
+└────────────────────────────┘              │  本项目 Docker 双容器            │
+                                            │  ┌──────────┐   ┌────────────┐ │
+                                            │  │ nginx    │──>│ node API   │ │
+                                            │  │ 大屏静态 │   │ REST + SSE │─┼─> 调第三方接口
+                                            │  └──────────┘   └────────────┘ │
+                                            │  外部网闸大屏 ← 浏览器访问域名   │
+                                            └──────────────────────────────────┘
+```
+
+- **本系统不做现场采集**：图一左侧现场设备与串口服务器由第三方负责，后端只通过第三方接口接收数据。
+- **本系统不存时序采样**：第三方数据库已有传感器历史，本地只保留内存快照（最近一帧 + 最近 12 条表格数据）。
+- **数据库用途收敛**：第三方托管的库里只建**本系统自有元数据表** —— `app_user`（用户/角色）、`refresh_token`、`command_audit`、`alarm_event`；不碰第三方业务数据。
+- **工艺参数不落库**：全局阈值、风机控制阈值与继电器、采集链路与点位参数的**唯一权威源是第三方参数接口**（`GET/PUT /monitor/params`），`ParamGateway` 只做短 TTL 读透缓存与异常回退，避免双主源。
+
+## 二、数据流
+
+1. `Poller`（默认 6s，单飞防重叠）→ `UpstreamClient.fetchSnapshot()` 并发取 3 个接口路径。
+2. `normalizePoints/Readings/Offline` 归一化；`ParamGateway.get()` 读第三方参数 → `SnapshotService` 按 `params.global.levels` 判级（若通道配了独立阈值，按 `deviceId` 覆盖）、写告警生命周期、生成播报文案。
+3. 写 `SnapshotStore` 内存快照 → `EventBus` 广播 `snapshot` SSE 事件（首连补发当前快照，15s 心跳，前端 45s 无事件自动重连）。
+4. 前端 `useScreenData` 首屏 GET `/snapshot` + SSE 订阅，按功能模块渲染；`PointCard` 用 `fan-{run,stop,fault}.gif` 表现工况。
+5. 控制链路：`FanControl`（仅 admin 渲染按钮）→ `POST /fans/:id/command`（JWT + `requireRole('admin')`）→ `FanService` 校验启用状态/阈值 → 模拟模式只记审计，真实模式 `upstream.sendCommand` 下发第三方（带继电器配置与算定好的 `coilAction`）→ 写 `command_audit` → 乐观更新快照 + 广播 `fan`/`snapshot` → 下一轮轮询以第三方状态校正。
+6. 继电器设置链路：配置弹窗 → `POST /fans/:id/relay/test` 只读探测网络通畅 → `PUT /fans/:id/config` 校验 DO 路号唯一 → 必要时先安全停机 → `ParamGateway.write` 写回第三方参数接口并失效缓存，立即生效（无需重启）。
+7. 采集链路配置链路：`features/link-config` → `GET/PUT /links`（整份写回第三方 + 网关留存上一版）→ 独立阈值进入下一轮判级；`POST /links/:linkId/test` 复用第三方只读探测。本系统不直连串口服务器，链路配置只作元数据。
+
+## 三、工程稳健性约定
+
+- 配置全部来自环境变量，`config/env.ts` 用 zod 启动校验、快速失败；`.env.example` 只放占位值。
+- 类型化错误 `AppError` + 全局 `errorHandler`，响应统一 `{code,message,data,requestId}` / `{error:{code,message,requestId,details}}`，不返堆栈。
+- 结构化 JSON 日志贯穿 `requestId`，不记录口令/令牌；CORS 显式来源，生产禁通配符。
+- **权限分级**：匿名/`viewer` 只读 GET 与 SSE；`admin` 才能写。`requireAuth(store)` 每次回查库中 `enabled/role/ver`，停用/改角色/改密后旧令牌立即失效；JWT 里的 role 仅供前端展示。
+- 所有输入在边界用 zod 校验；数据库连接池、幂等迁移 `CREATE TABLE IF NOT EXISTS`；缓存（内存快照）随每轮轮询写后失效。
+- 后台任务（Poller）独立定时器、幂等单飞、失败重试（下一 tick）并记录错误，不在请求处理器里跑长任务。
+- 健康检查 `/health`、`/ready`；SIGTERM/SIGINT 优雅停机（停轮询 → 关 SSE → 关 HTTP → 关连接池）。
+- 前端：401 自动刷新重试一次、4xx 不重试、5xx 最多 3 次、网络失败显示离线提示；访问令牌仅内存，刷新令牌 httpOnly Cookie。
+
+## 四、版面与原型对应关系（图二上半部分）
+
+| 原型模块 | 前端模块 | 数据来源 |
+|---|---|---|
+| 顶栏（时钟 / 待处理 15 / 标题 / SYSTEM ONLINE） | `features/header` | `/snapshot.overview` + 本地时钟 + 连接状态 |
+| 图例条（等级色 / 实时播报） | `features/legend` | `/snapshot.legend`、`broadcastText` |
+| 左侧实况概况（在线点位 418 / 总数 420） | `features/overview` | `/snapshot.overview` |
+| 六组「传感器 + 风机」卡片（三条斜切信息条） | `features/point-cards` + `fan-control` | `/snapshot.points` + 三态 GIF |
+| 底部「实时点位静电数据」表 | `features/realtime-table` | `/snapshot.readings` |
+| 底部「实时点位离线消息」表 | `features/offline-table` | `/snapshot.offlineEvents` |
+| 配置弹窗（新增） | `features/config-modal` | `/config`、`/fans/configs`、`/fans/:id/config` |
+| 串口服务器配置弹窗（新增） | `features/link-config` | `/links`、`/links/restore`、`/links/:linkId/test` |
+| 用户权限管理弹窗（新增，仅 admin） | `features/users` | `/users` 系列、`/params/state` |
+| 顶栏角色入口（新增） | `features/header` | 登录态 role：admin 显示配置/链路/用户管理，viewer 显示只读标识 |
+
+## 五、关键取舍与风险
+
+| 取舍 | 说明 |
+|---|---|
+| 不引入 Redis / ORM / WebSocket | 单实例大屏 + 6s 轮询足够；SSE 比 WS 轻、穿 Nginx 简单 |
+| 采样数据不落本地 | 避免与第三方库双写；历史查询接口预留转发位 |
+| 自动联动默认关闭 | 继电器属物理动作，必须显式开启；滞回 + 60s 节流防抖动 |
+| 真实继电器默认关闭 | 默认模拟模式只记录不驱动，现场未联调完成前不会误动作设备 |
+| 切换继电器配置前安全停机 | 用旧链路先停机再落库，停机失败即阻断保存，避免配置已改设备仍在运行 |
+| DO 路号全局唯一 | 一台串口服务器带 4 路 DO，保存时校验同 `host:port:slaveId` 下路号不重复 |
+| 闭合/断开帧在后端算定 | `relayFrame.ts` 统一解释「反转开关方向」，第三方网关只执行 `coilAction` |
+| 链路配置只作元数据 | 现场设备由第三方汇聚，不新增本地采集进程、不与第三方双写 |
+| 链路整份保存 + 上一版备份 | 与桌面工具「保存设置/恢复上一版」一致；写前拉最新第三方参数，避免覆盖并发修改；网关内存留存上一版 |
+| 用户角色分级 | viewer 只读、admin 可编辑；前端隐藏入口 + 后端 `requireRole` 双保险，口令 scrypt 不落明文 |
+| 工艺参数唯一权威源 | 阈值/继电器/链路点位只走第三方接口，本地库不存；接口异常用缓存并标记 stale，stale 时拒绝写入 |
+| `deviceId` 全局唯一 | 与第三方点位 id 对齐，避免通道数据互相覆盖，同时支撑独立阈值 |
+| 控制命令乐观更新 | 大屏即时反馈，下一轮第三方数据校正；失败写 rejected 审计且不改状态 |
+| 第三方接口字段未定 | 全部映射收敛在 `upstream/http.ts` 的 4 个 normalize 函数（含 `normalizeParams`），契约确认后只改一处 |
+| 数据库类型未定 | `Store` 接口与pg/memory 实现解耦，MySQL 可增量加入而不动业务层 |

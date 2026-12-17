@@ -1,0 +1,98 @@
+# 静电监控网页大屏（前后端 + Docker）
+
+在 `esd-screen-monitor` 桌面工具与原型《静电监控系统大屏(1).html》基础上重构的 **B/S 网页大屏**：
+后端调用第三方接口接收传感器与风机数据，前端按功能模块组织，整体用 Docker 交付第三方部署。
+
+## 一、架构决策（每项的理由）
+
+| 决策 | 选型 | 理由 |
+|---|---|---|
+| 项目结构 | `frontend/` + `backend/` 双工程，前端按 `features/` 功能模块、后端按 `modules/` 功能 + 三层 | 大屏状态多、弹窗多、实时流，组件化与分层最易演进 |
+| 前端 | Vite + React 18 + TypeScript | 类型安全、按模块拆分；原型 CSS 变量/面板/卡片/表格平移为 `styles/` 多文件 |
+| 后端 | Node 22 + Express + TypeScript，`routes → service → repository` | REST 规范清晰；控制器不写业务、服务层不依赖 HTTP 对象 |
+| 数据源 | 第三方接口是唯一数据源（`upstream/` 适配器），本地内存快照 + SSE 广播 | 图一实施图中现场设备已由第三方汇聚，本系统不重复采集、不双写 |
+| 数据库 | 第三方托管的库里只存**本系统自有元数据**：用户/角色、刷新令牌、控制审计、告警事件；`DB_DRIVER=postgres|memory` | 采样时序与**工艺参数**都由第三方负责，避免双写与双主源 |
+| API | REST `/api/v1/*` + SSE `/api/v1/stream` | 读写语义清晰；大屏单向推送用 SSE 最轻，自带断线重连 |
+| 认证 | JWT access(15min，前端内存) + refresh(服务端存储、httpOnly Cookie，轮换)；`viewer`/`admin` 角色 | 大屏只读匿名，写操作与用户管理仅 admin；服务端每次回查库中用户状态 |
+| 交付 | Nginx 静态+反代容器 + Node API 容器，`docker compose up -d --build` | 第三方无需 Node 环境，只需域名指向 8080 端口 |
+
+## 二、与桌面工具的差异（回答"存储功能还需要保留吗"）
+
+**不保留**本地 JSON 采样库：`ESD-DB/` 按年文件、存储目录选择、容量预估、清空、本地历史回放 —— 这些属于桌面直连硬件与本地落盘，新架构中由第三方接口和数据库承担，重复落盘会造成双写。**桌面采集进程不迁移**，但「串口服务器链路 / 厂区管理」的配置能力按下述方式以元数据形式保留。
+
+**保留并升级**：全局阈值/声音配置、风机阈值与继电器、链路点位参数 → **第三方参数接口**（`GET/PUT /monitor/params`，`ParamGateway` 读透缓存）；报警记录 → `alarm_event` 表（0→≥1 开事件、回 0 关事件）；历史曲线 → 转发第三方接口（预留 `/points/:id/history` 扩展位）。本地库不再保存任何工艺参数。
+
+**用户权限管理（新增）**：`viewer` 只能看展示界面（匿名同权），`admin` 可编辑配置、控制风机、管理用户。口令 scrypt+随机盐，JWT 带 `role/ver`；服务端每次写请求回查库中 `enabled/role/ver`，停用/降级/改密后旧令牌立即失效。首次启动由 `ADMIN_USER/ADMIN_PASSWORD` 播种管理员，之后在顶栏「👥 用户管理」弹窗中新增/改角色/启停/重置密码/删除。前端按角色隐藏编辑入口，后端 `requireRole('admin')` 强制校验（双保险）。
+
+**配置弹窗新增**「点位风机配置 → 继电器设置」，字段对齐已连通的串口服务器实物：`enabled`（启用真实继电器，关闭则模拟模式只记录不驱动）、`host`（串口服务器 IP，如 SLK-S508R）、`port`（开关量 IO 端口，默认 3022）、`slaveId`（Modbus 从站，默认 1）、`doChannel`（DO 路号 1~4）、`reverseDirection`（反转开关方向，常闭触点时勾选）。另有「🔌 测试连接」只读探测；保存后立即生效、无需重启，切换前会先安全停机；同串口服务器下 DO 路号不可重复。默认 `autoMode=false` 且 `relay.enabled=false`，避免误动作；开启自动联动后 60s 节流。
+
+**采集链路配置（新增）**：顶栏「🔗 链路配置」独立弹窗，对齐桌面工具「串口服务器配置」——每条链路可配 IP/端口/间隔ms/超时ms/模拟模式/启用链路，每条从站通道可配从站地址、厂区编码、点位名称、通道 ID 与独立阈值；支持「🏭 厂区管理」「＋ 添加链路」「＋ 添加从站通道」「测试连接」「恢复上一版 / 重置 / 保存设置」。字段与 `ESD-CONFIG/screen-config.json` 兼容，默认种子（无第三方环境时）内置 5 条链路 / 21 个点位 / 5 个厂区。参数整份写回第三方接口，网关留存上一版供恢复；`001/002` 的参数表保留为历史兼容占位，代码不再写入。独立阈值按 `deviceId` 覆盖全局阈值判级；本系统不直连串口服务器，配置仅作元数据。
+
+**必备功能**：每个点位风机工况用 GIF 动态体现（`frontend/src/assets/fan/fan-{run,stop,fault}.gif`，由 `tools/gen_fan_gifs.py` 生成），按后端 `fanStatus` 切换；每张卡片带「运行/停止」按钮，二次确认后 `POST /api/v1/fans/:id/command`，后端转发第三方、写审计、SSE 广播，全屏同步。
+
+## 三、目录结构
+
+```
+esd-web-screen/
+├─ docker-compose.yml          # 双容器编排
+├─ .env.example                # 环境变量占位（真实 .env 不入库）
+├─ deploy/
+│  ├─ frontend.Dockerfile      # 多阶段：npm build → nginx
+│  └─ nginx.conf               # 静态托管 / 反代 / 安全头 / 限流 / SSE 关闭缓冲
+├─ tools/gen_fan_gifs.py       # 三态风机 GIF 生成器（纯标准库）
+├─ docs/
+│  ├─ ARCHITECTURE.md          # 整体规划与架构决策
+│  ├─ API.md                   # REST 规范 / 错误结构 / SSE / 第三方接口契约
+│  └─ DEPLOY.md                # 第三方部署与运维手册
+├─ frontend/src/
+│  ├─ api/                     # client.ts(类型化 fetch + 401 刷新重试) / endpoints.ts / stream.ts
+│  ├─ core/                    # format.ts / useSnapshot.ts
+│  ├─ types/domain.ts          # 与后端共享语义的领域类型
+│  ├─ styles/                  # tokens/base/layout/card/modal/links/users/animation（原型视觉基线）
+│  ├─ assets/fan/              # 三态 GIF
+│  └─ features/                # header / legend / overview / point-cards / fan-control /
+│                              # realtime-table / offline-table / config-modal / link-config / users / alerts
+└─ backend/src/
+   ├─ config/env.ts            # zod 集中校验，启动快速失败
+   ├─ errors/ · middleware/    # 类型化错误、全局处理、requestId、鉴权、边界校验、限流
+   ├─ shared/                  # logger(JSON) / response(统一信封) / types / context(依赖注入)
+   ├─ db/                      # store 接口 + postgres / memory 实现 + 幂等迁移 SQL(001/002/003)
+   ├─ upstream/                # 第三方接口适配器（http / mock）+ 字段归一化 + ParamGateway + relayFrame + poller
+   ├─ realtime/                # EventBus(SSE) / SnapshotStore 内存快照 / SnapshotService 业务编排
+   ├─ modules/                 # auth / users / points / fans / links / config / events / stream / health
+   └─ app.ts · index.ts        # 装配 / 启动 / 优雅停机
+```
+
+## 四、本地开发
+
+```bash
+# 1) 后端：复制 .env.example 为 .env 并填写（本地可用 DB_DRIVER=memory、UPSTREAM_MODE=mock）
+cd backend && npm install && npm run dev        # http://localhost:3000
+
+# 2) 前端：Vite 代理 /api → 3000
+cd frontend && npm install && npm run dev      # http://localhost:5173
+
+# 3) 编译检查
+cd backend  && npm run build
+cd frontend && npm run build
+```
+
+## 五、Docker 交付（第三方部署）
+
+```bash
+cp .env.example .env      # 填第三方接口地址/令牌、数据库地址、域名来源、管理员口令与 JWT 密钥
+docker compose up -d --build
+curl http://127.0.0.1:8080/api/v1/ready
+```
+详见 `docs/DEPLOY.md`。
+
+## 六、待第三方确认（不影响当前开发，切换只改配置/适配器）
+
+1. 第三方托管库的连接方式与建表权限（当前 PostgreSQL + memory 降级；若为 MySQL 需补一个 `Store` 实现），确认允许建 `app_user` 等本系统自有表。
+2. 第三方接口字段契约，特别是**参数接口** `GET/PUT {UPSTREAM_PARAMS_PATH}` 的字段（别名由 `upstream/http.ts` 的 `normalizeParams` 集中映射）。
+3. 域名与 CORS 来源（`CORS_ORIGIN`）、是否由外部网关卸载 HTTPS（决定 Cookie `secure` 与 HSTS）。
+4. 继电器控制命令的报文格式（当前为 `{command, relay, coilAction, ts}` JSON，随配置一起下发第三方；`coilAction=close/open` 由后端算定）。
+5. 第三方是否提供「测试连接」只读探测接口（`UPSTREAM_RELAY_TEST_PATH`）；未提供时该接口返回 `reachable=false` 并给出原因，不报 5xx。
+6. 第三方点位 `id` 是否直接采用 `deviceId`（如 `ESD-01`）——独立阈值按此对齐；若字段名不同，只改 `upstream/http.ts` 的 `normalizePoints`。
+7. 第三方参数接口是否提供 **PUT 写回**（仅读时设 `UPSTREAM_PARAMS_WRITE=readonly`，编辑返回明确提示），以及是否有**版本历史接口**（当前「恢复上一版」由网关在进程内存留上一版并写回）。
+8. 第三方参数接口是否需要鉴权以外的额外请求头/签名（当前统一 `Bearer <UPSTREAM_TOKEN>`）。

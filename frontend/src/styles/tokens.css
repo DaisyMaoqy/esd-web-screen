@@ -1,0 +1,27 @@
+:root{
+  --bg:#04101f;
+  --panel:rgba(7,28,54,.78);
+  --panel-deep:rgba(4,18,38,.92);
+  --line:rgba(47,168,255,.45);
+  --line-bright:#39a9ff;
+  --cyan:#8fe6ff;
+  --text:#cfe8ff;
+  --muted:#6f9dc4;
+  --white:#eaf8ff;
+  --blue:#35b6ff;
+  --yellow:#ffc541;
+  --orange:#ff8a2b;
+  --red:#ff4a55;
+  --green:#63d8b0;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden}
+body{
+  background:radial-gradient(120% 80% at 50% -10%,#0b3358 0%,#061c36 45%,var(--bg) 100%),var(--bg);
+  color:var(--text);
+  font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;
+  font-size:14px;
+  -webkit-font-smoothing:antialiased;
+}
+#root{width:100vw;height:100vh}
+button,input,select{font-family:inherit}

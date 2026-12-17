@@ -1,0 +1,39 @@
+.screen{width:100vw;height:100vh;display:flex;flex-direction:column;padding:0 14px 12px;gap:8px;position:relative}
+.screen::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(60,160,255,.025) 0 1px,transparent 1px 4px)}
+
+/* 顶栏 */
+.header{height:56px;flex:none;position:relative;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(47,168,255,.28)}
+.header::before,.header::after{content:"";position:absolute;bottom:-1px;width:22%;height:2px;background:linear-gradient(90deg,transparent,var(--line-bright),transparent);opacity:.7}
+.header::before{left:0}.header::after{right:0}
+.h-left{display:flex;align-items:center;gap:14px;z-index:2}
+.clock{font-family:Consolas,"Courier New",monospace;font-size:clamp(13px,1vw,17px);color:var(--cyan);letter-spacing:.5px;text-shadow:0 0 10px rgba(80,190,255,.6)}
+.badge{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);border:1px solid rgba(47,168,255,.35);background:rgba(10,40,75,.6);padding:4px 10px;clip-path:polygon(0 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%)}
+.badge b{font-family:Consolas,monospace;font-size:15px;color:var(--yellow);text-shadow:0 0 8px rgba(255,197,65,.7)}
+.title{position:absolute;left:50%;top:6px;transform:translateX(-50%);min-width:min(560px,44vw);height:42px;display:flex;align-items:center;justify-content:center;font-size:clamp(17px,1.5vw,26px);font-weight:700;letter-spacing:5px;color:#e9fbff;text-shadow:0 0 14px rgba(90,200,255,.95),0 0 32px rgba(40,140,255,.6);background:linear-gradient(180deg,rgba(24,96,165,.55),rgba(6,30,60,.15));border-bottom:1px solid rgba(90,200,255,.75);clip-path:polygon(6% 0,94% 0,100% 55%,94% 100%,6% 100%,0 55%)}
+.title span{position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);width:60%;height:2px;background:linear-gradient(90deg,transparent,var(--line-bright),transparent);box-shadow:0 0 12px var(--line-bright)}
+.h-right{display:flex;align-items:center;gap:8px;z-index:2;font-size:11px;letter-spacing:1px;color:var(--muted)}
+.top-btn{background:rgba(10,40,75,.7);border:1px solid rgba(47,168,255,.4);color:var(--cyan);font-size:11px;padding:5px 10px;cursor:pointer;clip-path:polygon(0 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%)}
+.top-btn:hover{background:rgba(30,90,150,.8)}
+.live-dot{width:7px;height:7px;border-radius:50%;background:#43e0a0;box-shadow:0 0 10px #43e0a0;animation:blink 2s infinite}
+.live-dot.dot-off{background:var(--red);box-shadow:0 0 10px var(--red)}
+
+/* 图例条 */
+.legend{height:26px;flex:none;display:flex;align-items:center;gap:18px;font-size:clamp(10px,.78vw,12px);color:var(--muted);border-bottom:1px solid rgba(47,168,255,.18);padding:0 4px}
+.legend .live{color:var(--orange)}
+.legend .sep{width:1px;height:12px;background:rgba(47,168,255,.3)}
+.legend .levels{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.legend .levels i{display:inline-block;width:9px;height:9px;margin-right:4px;vertical-align:-1px;transform:rotate(45deg)}
+.lv-blue{background:var(--blue);box-shadow:0 0 6px var(--blue)}
+.lv-yellow{background:var(--yellow);box-shadow:0 0 6px var(--yellow)}
+.lv-orange{background:var(--orange);box-shadow:0 0 6px var(--orange)}
+.lv-red{background:var(--red);box-shadow:0 0 6px var(--red)}
+.legend .right{margin-left:auto;color:var(--muted)}
+
+/* 面板通用 */
+.panel{position:relative;background:var(--panel);border:1px solid var(--line);clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%);box-shadow:inset 0 0 30px rgba(10,70,130,.25)}
+.panel::before{content:"";position:absolute;top:0;left:0;width:26px;height:3px;background:var(--line-bright);box-shadow:0 0 10px var(--line-bright);z-index:3}
+.p-head{height:30px;display:flex;align-items:center;gap:8px;padding:0 12px;background:linear-gradient(90deg,rgba(20,80,140,.55),rgba(10,40,75,.05));border-bottom:1px solid rgba(47,168,255,.22)}
+.p-head .tri{width:0;height:0;border-left:7px solid var(--cyan);border-top:5px solid transparent;border-bottom:5px solid transparent;filter:drop-shadow(0 0 4px var(--cyan))}
+.p-head h2{font-size:clamp(12px,.9vw,15px);font-weight:500;letter-spacing:1px;color:#dff4ff}
+.p-head .en{margin-left:auto;font-size:10px;letter-spacing:1px;color:var(--muted)}
+.p-body{height:calc(100% - 30px);padding:10px 12px}

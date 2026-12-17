@@ -1,0 +1,89 @@
+# 第三方部署与运维手册
+
+## 一、前置条件
+
+- 部署机安装 Docker 与 Docker Compose v2（本次开发环境未安装 Docker，镜像需在第三方构建）。
+- 已获得：第三方数据/参数接口地址与令牌、第三方数据库地址、对外域名、管理员初始口令与两个随机 JWT 密钥。
+
+## 二、部署步骤
+
+```bash
+# 1. 将整个 esd-web-screen 目录拷贝到部署机（不含 node_modules / dist / .env）
+# 2. 生成配置
+cp .env.example .env
+
+# 3. 编辑 .env，至少修改：
+#    ADMIN_USER / ADMIN_PASSWORD / JWT_ACCESS_SECRET / JWT_REFRESH_SECRET
+#                                        （首次启动播种管理员，生产用 32 位以上随机串）
+#    CORS_ORIGIN          = https://<对外域名>
+#    UPSTREAM_MODE        = http
+#    UPSTREAM_BASE_URL / UPSTREAM_TOKEN / UPSTREAM_*_PATH
+#    UPSTREAM_PARAMS_PATH / UPSTREAM_PARAMS_WRITE / UPSTREAM_PARAMS_TTL_MS
+#        （参数接口只提供读时设 UPSTREAM_PARAMS_WRITE=readonly；管理员编辑会返回明确提示）
+#    DB_DRIVER            = postgres
+#    DATABASE_URL         = postgresql://user:pass@host:5432/dbname
+#    HTTP_PORT            = 8080
+
+# 4. 构建并启动
+docker compose up -d --build
+
+# 5. 自检
+curl http://127.0.0.1:8080/healthz
+curl http://127.0.0.1:8080/api/v1/ready
+curl http://127.0.0.1:8080/api/v1/snapshot
+curl http://127.0.0.1:8080/api/v1/params/state   # 参数来源/版本/可写状态
+```
+
+启动时按顺序执行幂等迁移 `001_init` / `002_acq_links` / `003_users`，无需手工建表。
+`003_users` 建 `app_user`（用户/角色/口令哈希），首次启动由 `ADMIN_USER/ADMIN_PASSWORD` 播种管理员；之后账号在「👥 用户管理」维护。
+001/002 的参数表仅作历史兼容占位，**不写入任何工艺参数**：全局阈值、风机阈值与继电器、链路点位一律走 `GET/PUT {UPSTREAM_PARAMS_PATH}`。
+
+浏览器访问 `http(s)://<域名>:8080/` 即为大屏；Nginx 把 `/api/` 反代到 `backend:3000`，SSE 已关闭代理缓冲。
+
+## 三、验证清单
+
+| 项 | 验证方式 |
+|---|---|
+| 双容器运行 | `docker compose ps` 均为 running/healthy |
+| 首帧数据 | `/api/v1/ready` 返回 `ready:true`，`/api/v1/snapshot` 有 6 组点位 |
+| 大屏渲染 | 打开域名，六卡片显示电场值/告警级别/风机 GIF，底部双表有数据 |
+| GIF 动效 | 运行态风机叶片旋转、停止态静止灰蓝、异常态红色闪烁 |
+| 实时推送 | 浏览器 Network 中 `/api/v1/stream` 保持连接，每 6s 收到 `snapshot` |
+| 权限分级 | 匿名/普通用户只能看展示界面（无配置入口、卡片显示「只读」）；管理员登录后可见 3 个编辑入口 |
+| 用户管理 | 「👥 用户管理」→ 新建 viewer / 改角色 / 启停 / 重置密码 / 删除；停用后该用户旧令牌立即失效 |
+| 参数来源 | `/api/v1/params/state` 显示 `source=upstream`、版本号与 `writable`；接口异常时 `stale=true` |
+| 风机控制 | 管理员登录 → 卡片「运行/停止」→ 二次确认 → 状态与 GIF 立即切换 |
+| 配置弹窗 | 「⚙ 配置」→ 选择点位 → 修改开关/阈值/继电器设置 → 🔌 测试连接 → 保存 → 立即生效（切换前自动安全停机） |
+| 链路配置弹窗 | 「🔗 链路配置」→ 编辑链路参数/从站通道/厂区 → 测试连接 → 保存设置；可用「恢复上一版」回滚 |
+| 审计 | `/api/v1/fans/commands` 出现对应记录 |
+
+## 四、运维命令
+
+```bash
+docker compose logs -f backend        # 结构化 JSON 日志，含 requestId
+docker compose restart backend       # 配置变更或异常恢复
+docker compose down                  # 下线（数据卷 esd-data 保留）
+docker compose up -d --build         # 升级：重构建镜像，配置/审计/事件随数据库或数据卷保留
+```
+
+## 五、常见故障
+
+| 现象 | 排查 |
+|---|---|
+| 启动即退出 | 查看 `docker compose logs backend`，多为 `.env` 缺项（env 校验快速失败） |
+| `/ready` 返回 503 | 未拿到首帧快照：检查 `UPSTREAM_BASE_URL/TOKEN`、第三方接口连通与路径 |
+| 大屏显示"离线" | Nginx SSE 缓冲配置、网络断开；`polls` 与 `lastError` 见 `/ready` |
+| 控制提示"登录已过期" | access 15 分钟过期，前端自动用 httpOnly Cookie 刷新；仍失败请重新登录（被停用/改密也会立即 401） |
+| 编辑提示 403 | 当前为 viewer 或匿名 → 需管理员登录；或 `UPSTREAM_PARAMS_WRITE=readonly`（第三方只读） |
+| 编辑提示 502 | 第三方参数接口不可用；`stale=true` 时网关拒绝基于缓存的写入，避免覆盖第三方配置 |
+| 控制 502 | 第三方控制接口不可达或拒绝，看后端日志 `upstream_command_*` |
+| 配置/审计重启后丢失 | `DB_DRIVER=memory` 时数据落 `esd-data` 卷；生产应设 `DB_DRIVER=postgres` |
+| CORS 报错 | `CORS_ORIGIN` 必须与实际访问来源完全一致（含协议与端口） |
+
+## 六、安全提示
+
+- `.env` 已加入 `.gitignore`，不得提交；生产禁用通配符 CORS。
+- HTTPS 由域名网关卸载时，在 `deploy/nginx.conf` 打开 HSTS 注释，并把 `NODE_ENV=production` 保持（Cookie `secure` 生效）。
+- 控制命令在 Nginx 层单独限速（2r/s），后端还有全局限流、JWT 与 `requireRole('admin')` 双重鉴权。
+- 首次登录后立即在「用户管理」中修改管理员口令，并按现场人员分配 `viewer`/`admin`；口令 scrypt 哈希存储，不返前端。
+- 镜像内 Node 进程以非 root 用户运行；日志不记录口令与令牌。

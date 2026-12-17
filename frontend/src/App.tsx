@@ -1,0 +1,61 @@
+import { useEffect, useState } from 'react';
+import { useScreenData } from './core/useSnapshot.js';
+import { api, friendlyError, getAccessToken, getRole, onAuthChange } from './api/client.js';
+import type { UserRole } from './types/domain.js';
+import { Header } from './features/header/Header.js';
+import { Legend } from './features/legend/Legend.js';
+import { OverviewPanel } from './features/overview/Overview.js';
+import { PointCards } from './features/point-cards/PointCards.js';
+import { RealtimeTable } from './features/realtime-table/RealtimeTable.js';
+import { OfflineTable } from './features/offline-table/OfflineTable.js';
+import { ConfigModal } from './features/config-modal/ConfigModal.js';
+import { LinkConfigModal } from './features/link-config/LinkConfigModal.js';
+import { LoginDialog } from './features/fan-control/LoginDialog.js';
+import { UserManageModal } from './features/users/UserManageModal.js';
+import { Alerts } from './features/alerts/Alerts.js';
+
+/** 版面与原型《静电监控系统大屏(1).html》一致：顶栏 / 图例 / 左概况+六卡片 / 底部双表 */
+export default function App() {
+  const { snapshot, conn, notice, pushNotice, lastAlarm } = useScreenData();
+  const [authed, setAuthed] = useState(Boolean(getAccessToken()));
+  const [role, setRole] = useState<UserRole | null>(getRole());
+  const [configOpen, setConfigOpen] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
+  const [usersOpen, setUsersOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
+
+  useEffect(() => onAuthChange((t, r) => { setAuthed(Boolean(t)); setRole(r); }), []);
+
+  // 前端按角色隐藏编辑入口；后端所有写接口另由 requireRole('admin') 强制校验
+  const isAdmin = role === 'admin';
+  const logout = async () => {
+    try { await api.logout(); pushNotice('已退出登录，切换为只读展示'); }
+    catch (e) { pushNotice(friendlyError(e)); }
+  };
+
+  return (
+    <div className="screen">
+      <Header snapshot={snapshot} conn={conn} authed={authed} role={role}
+        onOpenConfig={() => setConfigOpen(true)} onOpenLinks={() => setLinksOpen(true)}
+        onOpenUsers={() => setUsersOpen(true)}
+        onOpenLogin={() => setLoginOpen(true)} onLogout={() => void logout()} />
+      <Legend snapshot={snapshot} />
+      <div className="main">
+        <OverviewPanel overview={snapshot?.overview} refreshSeconds={snapshot?.overview.refreshSeconds} />
+        <PointCards snapshot={snapshot} authed={isAdmin} onNeedLogin={() => setLoginOpen(true)} onNotify={pushNotice} />
+      </div>
+      <div className="bottom">
+        <RealtimeTable snapshot={snapshot} />
+        <OfflineTable snapshot={snapshot} />
+      </div>
+      <ConfigModal open={configOpen} onClose={() => setConfigOpen(false)} snapshot={snapshot}
+        authed={isAdmin} onNeedLogin={() => setLoginOpen(true)} onNotify={pushNotice} />
+      <LinkConfigModal open={linksOpen} onClose={() => setLinksOpen(false)}
+        authed={isAdmin} onNeedLogin={() => setLoginOpen(true)} onNotify={pushNotice} />
+      <UserManageModal open={usersOpen} onClose={() => setUsersOpen(false)} onNotify={pushNotice} />
+      <LoginDialog open={loginOpen} onClose={() => setLoginOpen(false)}
+        onSuccess={(name, r) => pushNotice(`${name} 已登录（${r === 'admin' ? '管理员：可编辑配置' : '普通用户：只读展示'}）`)} />
+      <Alerts notice={notice} conn={conn} lastAlarm={lastAlarm} onDismiss={() => pushNotice(null)} />
+    </div>
+  );
+}

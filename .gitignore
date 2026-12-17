@@ -1,0 +1,26 @@
+# ---- 依赖与构建产物 ----
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+coverage/
+
+# ---- 本地环境 / 密钥（.env.example 为模板，需提交） ----
+.env
+.env.*
+!.env.example
+*.local
+*.log
+
+# ---- 运行期数据（本地 memory 驱动 JSON、冒烟测试备份） ----
+backend/data/
+
+# ---- 系统与编辑器 ----
+.DS_Store
+Thumbs.db
+.workbuddy/
+.idea/
+.vscode/
+
+# ---- 生成 GIF 的中间帧 ----
+frontend/src/assets/fan/*.png

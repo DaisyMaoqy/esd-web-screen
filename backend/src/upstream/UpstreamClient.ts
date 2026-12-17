@@ -1,0 +1,33 @@
+import type { RelayConfig, UpstreamParams, UpstreamSnapshot } from '../shared/types.js';
+
+export type FanCommand = 'run' | 'stop';
+
+export interface CommandResult {
+  accepted: boolean;
+  message: string;
+}
+
+/** 连通性探测结果：只读，不下发任何控制帧 */
+export interface RelayProbeResult {
+  reachable: boolean;
+  message: string;
+}
+
+export interface ParamsWriteResult {
+  accepted: boolean;
+  message: string;
+}
+
+/**
+ * 第三方接口适配器契约：换供应商/换字段只改 http.ts 的归一化函数，业务层零改动。
+ * fetchParams/saveParams 承载工艺参数（全局阈值/风机阈值/链路点位）的唯一权威源，
+ * 本系统数据库不再保存这些参数，避免与第三方形成双主源。
+ */
+export interface UpstreamClient {
+  readonly name: string;
+  fetchSnapshot(): Promise<UpstreamSnapshot>;
+  fetchParams(): Promise<UpstreamParams>;
+  saveParams(p: UpstreamParams): Promise<ParamsWriteResult>;
+  sendCommand(pointId: string, command: FanCommand, relay: RelayConfig): Promise<CommandResult>;
+  testRelay(relay: RelayConfig): Promise<RelayProbeResult>;
+}

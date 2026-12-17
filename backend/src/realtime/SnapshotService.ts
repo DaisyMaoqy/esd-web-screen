@@ -1,0 +1,127 @@
+import type { UpstreamClient } from '../upstream/UpstreamClient.js';
+import type { ParamGateway } from '../upstream/ParamGateway.js';
+import type { Store } from '../db/store.js';
+import type { EventBus } from './EventBus.js';
+import type { SnapshotStore } from './SnapshotStore.js';
+import { logger } from '../shared/logger.js';
+import { env } from '../config/env.js';
+import type { AlarmLevel, LevelConfig, PointSnapshot, ScreenSnapshot } from '../shared/types.js';
+
+const LEVEL_LABEL = ['无', '一级', '二级', '三级'];
+const FAN_LABEL = { run: '运行', stop: '停止', fault: '异常' } as const;
+
+export function gradeByVoltage(v: number, levels: { level1: number; level2: number; level3: number }): AlarmLevel {
+  const a = Math.abs(v);
+  if (a >= levels.level3) return 3;
+  if (a >= levels.level2) return 2;
+  if (a >= levels.level1) return 1;
+  return 0;
+}
+
+/** 服务层：第三方原始数据 → 归一化 → 判级 → 告警生命周期 → 快照广播 */
+export class SnapshotService {
+  private activeAlarms = new Map<string, string>(); // pointId -> eventId
+  private ticking = false;
+
+  constructor(
+    private readonly upstream: UpstreamClient,
+    private readonly store: Store,
+    private readonly snapshots: SnapshotStore,
+    private readonly bus: EventBus,
+    private readonly params: ParamGateway,
+  ) {}
+
+  async refresh(): Promise<ScreenSnapshot | null> {
+    if (this.ticking) return this.snapshots.get();
+    this.ticking = true;
+    try {
+      // 传感器数据来自第三方快照接口；阈值参数来自第三方参数接口（读透网关）
+      const [raw, doc] = await Promise.all([
+        this.upstream.fetchSnapshot(),
+        this.params.get(),
+      ]);
+      const cfg = doc.global;
+      // 通道独立阈值覆盖全局阈值：deviceId 与第三方点位 id 对齐（同桌面工具 levelsFor）
+      const channelLevels = new Map<string, LevelConfig>();
+      for (const l of doc.links) {
+        for (const s of l.slaves) if (s.levels) channelLevels.set(s.deviceId, s.levels);
+      }
+      const points: PointSnapshot[] = raw.points.map(p => {
+        const level = gradeByVoltage(p.fieldV, channelLevels.get(p.id) ?? cfg.levels);
+        return {
+          ...p,
+          level,
+          levelLabel: LEVEL_LABEL[level],
+          fanLabel: FAN_LABEL[p.fanStatus] ?? '未知',
+        };
+      });
+      const ts = new Date().toISOString();
+      await this.applyAlarmLifecycle(points, ts);
+      const snapshot: ScreenSnapshot = {
+        ts,
+        overview: {
+          onlinePoints: points.filter(p => p.online).length,
+          totalPoints: points.length,
+          pending: raw.overview?.pending ?? points.filter(p => p.level >= 2 || p.fanStatus === 'fault').length,
+          refreshSeconds: Math.round(env.UPSTREAM_POLL_INTERVAL_MS / 1000),
+          networkStatus: raw.overview?.networkStatus ?? '监测网络运行正常',
+          ...raw.overview,
+        },
+        points,
+        readings: raw.readings.slice(0, 12),
+        offlineEvents: raw.offlineEvents.slice(0, 12),
+        legend: cfg.levels,
+        broadcastText: this.broadcastText(points),
+      };
+      this.snapshots.set(snapshot);
+      this.bus.broadcast('snapshot', snapshot);
+      return snapshot;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.snapshots.fail(msg);
+      logger.error('upstream_poll_failed', { message: msg });
+      this.bus.broadcast('upstream_error', { message: '数据源暂不可用，显示最近一次快照', ts: new Date().toISOString() });
+      return this.snapshots.get();
+    } finally {
+      this.ticking = false;
+    }
+  }
+
+  private broadcastText(points: PointSnapshot[]): string {
+    const worst = [...points].sort((a, b) => b.level - a.level)[0];
+    if (!worst || worst.level === 0) return '实时播报：全部点位正常';
+    return `实时播报：${worst.area} · ${worst.name} ${LEVEL_LABEL[worst.level]}预警（${worst.level === 3 ? '红色' : worst.level === 2 ? '橙色' : '黄色'}）`;
+  }
+
+  /** 告警 0→≥1 开事件、回 0 关事件；滞回由阈值配置承担，避免抖动刷事件 */
+  private async applyAlarmLifecycle(points: PointSnapshot[], ts: string): Promise<void> {
+    for (const p of points) {
+      const active = this.activeAlarms.get(p.id);
+      if (p.level > 0 && !active) {
+        const id = `ALM-${p.id}-${Date.now()}`;
+        this.activeAlarms.set(p.id, id);
+        await this.store.insertAlarmEvent({
+          id, pointId: p.id, area: p.area, level: p.level, peakV: p.fieldV,
+          startTime: ts, endTime: null, status: 'active',
+        });
+        this.bus.broadcast('alarm', { pointId: p.id, level: p.level, valueV: p.fieldV });
+      } else if (p.level === 0 && active) {
+        this.activeAlarms.delete(p.id);
+        await this.store.closeAlarmEvents(p.id, ts);
+      }
+    }
+  }
+
+  /** 控制成功后立即乐观更新并广播，下一次轮询以第三方数据校正 */
+  applyFanStatus(pointId: string, fanStatus: 'run' | 'stop'): void {
+    const s = this.snapshots.get();
+    if (!s) return;
+    const points = s.points.map(p => p.id === pointId
+      ? { ...p, fanStatus, fanLabel: FAN_LABEL[fanStatus], updatedAt: new Date().toISOString() }
+      : p);
+    const next = { ...s, points, ts: new Date().toISOString() };
+    this.snapshots.set(next);
+    this.bus.broadcast('fan', { pointId, fanStatus });
+    this.bus.broadcast('snapshot', next);
+  }
+}

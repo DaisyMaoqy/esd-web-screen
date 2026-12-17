@@ -1,0 +1,227 @@
+/** 领域模型：前后端共用同一套字段语义（前端 src/types/domain.ts 与之对齐） */
+export type FanStatus = 'run' | 'stop' | 'fault';
+export type AlarmLevel = 0 | 1 | 2 | 3;
+
+export interface PointSnapshot {
+  id: string;
+  code: string;
+  area: string;
+  name: string;
+  fieldV: number;
+  level: AlarmLevel;
+  levelLabel: string;
+  fanStatus: FanStatus;
+  fanLabel: string;
+  online: boolean;
+  temperature: number | null;
+  humidity: number | null;
+  updatedAt: string;
+}
+
+export interface Reading {
+  id: string;
+  area: string;
+  point: string;
+  valueV: number;
+  level: AlarmLevel;
+  temperature: string;
+  humidity: string;
+  time: string;
+}
+
+export interface OfflineEvent {
+  id: string;
+  area: string;
+  point: string;
+  status: string;
+  time: string;
+}
+
+export interface Overview {
+  onlinePoints: number;
+  totalPoints: number;
+  pending: number;
+  refreshSeconds: number;
+  networkStatus: string;
+}
+
+export interface LevelConfig { level1: number; level2: number; level3: number }
+export interface BuzzerConfig { enabled: boolean; lv1: boolean; lv2: boolean; lv3: boolean }
+
+export interface GlobalConfig {
+  levels: LevelConfig;
+  buzzer: BuzzerConfig;
+}
+
+/**
+ * 继电器连接设置（对齐已连通的串口服务器实物，如 SLK-S508R）：
+ * 一台串口服务器带 4 路 DO，点位只指定「接在第几路」；帧构造由第三方网关负责。
+ */
+export interface RelayConfig {
+  /** 启用真实继电器；false = 模拟模式（只记录命令/更新大屏，不驱动设备） */
+  enabled: boolean;
+  /** 串口服务器 IP 地址 */
+  host: string;
+  /** 开关量 IO 端口，默认 3022 */
+  port: number;
+  /** Modbus 从站地址，默认 1 */
+  slaveId: number;
+  /** DO 路号：风机接在第几路继电器输出（1~4） */
+  doChannel: number;
+  /** 反转开关方向：风机接常闭触点时勾选（点「开」发断开帧、点「关」发闭合帧） */
+  reverseDirection: boolean;
+}
+
+/** 测试连接结果：只读探测，不下发控制帧、不改变风机状态 */
+export interface RelayTestResult {
+  reachable: boolean;
+  message: string;
+  latencyMs: number;
+  /** 模拟/未启用真实继电器时的提示 */
+  mode: 'real' | 'simulated';
+}
+
+/* ============ 采集链路配置（与桌面工具 ESD-CONFIG/screen-config.json 字段兼容） ============ */
+
+/** 厂区/区域前缀选项，对应「厂区管理」 */
+export interface AreaOption { prefix: string; name: string }
+
+/** 从站通道 = 一个传感器点位 */
+export interface AcqChannel {
+  /** Modbus 从站地址 1~247 */
+  slave: number;
+  /** 通道 ID，所有链路全局唯一（建议 ESD-01 格式），用于与第三方点位 id 对齐 */
+  deviceId: string;
+  /** 现场点位名称：厂区前缀 + 设备名（如 ZKFL1M03A），最长 32 */
+  label: string;
+  /** 独立阈值；null = 用全局阈值（对应桌面工具 levelsFor(deviceId)） */
+  levels: LevelConfig | null;
+}
+
+/** 一条串口服务器采集链路 */
+export interface AcqLink {
+  linkId: string;
+  host: string;
+  port: number;
+  /** 采集间隔 ms，200~600000 */
+  interval: number;
+  /** 单次往返超时 ms，2000~60000 */
+  timeout: number;
+  retries: number;
+  protocol: 'rtu' | 'tcp';
+  /** 模拟模式：不连真实设备（测试连接按钮隐藏） */
+  mock: boolean;
+  enabled: boolean;
+  slaves: AcqChannel[];
+}
+
+/** 整份配置文档：支持「保存设置 / 恢复上一版」 */
+export interface AcqConfigDoc {
+  links: AcqLink[];
+  areas: AreaOption[];
+  version: number;
+  updatedAt: string;
+}
+
+/** PUT /links 请求体 */
+export interface AcqConfigInput { links: AcqLink[]; areas: AreaOption[] }
+
+/** 配置弹窗新增：具体点位风机配置（开关 / 阈值 / 继电器连接设置） */
+export interface FanConfig {
+  pointId: string;
+  enabled: boolean;
+  autoMode: boolean;
+  startThresholdV: number;
+  stopThresholdV: number;
+  relay: RelayConfig;
+  updatedAt: string;
+}
+
+export interface CommandAudit {
+  id: string;
+  pointId: string;
+  command: 'run' | 'stop';
+  source: 'manual' | 'auto';
+  operator: string;
+  result: 'accepted' | 'rejected';
+  message: string;
+  createdAt: string;
+}
+
+export interface AlarmEvent {
+  id: string;
+  pointId: string;
+  area: string;
+  level: AlarmLevel;
+  peakV: number;
+  startTime: string;
+  endTime: string | null;
+  status: 'active' | 'closed';
+}
+
+export interface ScreenSnapshot {
+  ts: string;
+  overview: Overview;
+  points: PointSnapshot[];
+  readings: Reading[];
+  offlineEvents: OfflineEvent[];
+  legend: { level1: number; level2: number; level3: number };
+  broadcastText: string;
+}
+
+/** 第三方接口返回的原始快照（适配器负责归一化成 ScreenSnapshot） */
+export interface UpstreamSnapshot {
+  points: PointSnapshot[];
+  readings: Reading[];
+  offlineEvents: OfflineEvent[];
+  overview?: Partial<Overview>;
+}
+
+/* ============ 用户与权限 ============ */
+
+/** viewer = 只能看展示界面；admin = 可编辑配置、控制风机、管理用户 */
+export type UserRole = 'admin' | 'viewer';
+
+export interface AppUser {
+  id: string;
+  username: string;
+  /** scrypt 哈希（salt$hash），永不出库到前端 */
+  passwordHash: string;
+  role: UserRole;
+  enabled: boolean;
+  /** 口令/权限版本号：改密或停用后旧 access token 立即失效 */
+  ver: number;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export type PublicUser = Omit<AppUser, 'passwordHash'>;
+
+/* ============ 第三方参数（权威源在第三方接口） ============ */
+
+/**
+ * 第三方参数文档：全局阈值、风机控制阈值/继电器、采集链路与点位、厂区。
+ * 本系统不把这些工艺参数落到本地库，避免与第三方形成双主源。
+ */
+export interface UpstreamParams {
+  global: GlobalConfig;
+  fans: FanConfig[];
+  links: AcqLink[];
+  areas: AreaOption[];
+  version: number;
+  updatedAt: string;
+}
+
+/** 参数来源诊断：upstream=本次从第三方拉取，cache=缓存回退，seed=默认种子 */
+export type ParamSource = 'upstream' | 'cache' | 'seed';
+
+export interface ParamState {
+  source: ParamSource;
+  fetchedAt: string;
+  /** true = 第三方接口异常，正在使用最近一次成功值 */
+  stale: boolean;
+  writable: boolean;
+  upstreamName: string;
+  version: number;
+  updatedAt: string;
+}

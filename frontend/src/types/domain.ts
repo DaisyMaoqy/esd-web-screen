@@ -1,0 +1,78 @@
+/** 与后端 backend/src/shared/types.ts 保持同一套字段语义 */
+export type FanStatus = 'run' | 'stop' | 'fault';
+export type AlarmLevel = 0 | 1 | 2 | 3;
+
+export interface PointSnapshot {
+  id: string; code: string; area: string; name: string;
+  fieldV: number; level: AlarmLevel; levelLabel: string;
+  fanStatus: FanStatus; fanLabel: string; online: boolean;
+  temperature: number | null; humidity: number | null; updatedAt: string;
+}
+export interface Reading {
+  id: string; area: string; point: string; valueV: number; level: AlarmLevel;
+  temperature: string; humidity: string; time: string;
+}
+export interface OfflineEvent { id: string; area: string; point: string; status: string; time: string }
+export interface Overview {
+  onlinePoints: number; totalPoints: number; pending: number;
+  refreshSeconds: number; networkStatus: string;
+}
+export interface LevelConfig { level1: number; level2: number; level3: number }
+export interface BuzzerConfig { enabled: boolean; lv1: boolean; lv2: boolean; lv3: boolean }
+export interface GlobalConfig { levels: LevelConfig; buzzer: BuzzerConfig }
+export interface RelayConfig {
+  enabled: boolean;      // 启用真实继电器；false = 模拟模式（只记录不驱动）
+  host: string;          // 串口服务器 IP
+  port: number;          // 开关量 IO 端口，默认 3022
+  slaveId: number;       // Modbus 从站地址，默认 1
+  doChannel: number;     // DO 路号 1~4
+  reverseDirection: boolean; // 反转开关方向（常闭触点）
+}
+export interface RelayTestResult {
+  reachable: boolean; message: string; latencyMs: number; mode: 'real' | 'simulated';
+}
+
+/** 采集链路配置（与桌面工具 ESD-CONFIG/screen-config.json 字段兼容） */
+export interface AreaOption { prefix: string; name: string }
+export interface AcqChannel {
+  slave: number; deviceId: string; label: string; levels: LevelConfig | null;
+}
+export interface AcqLink {
+  linkId: string; host: string; port: number;
+  interval: number; timeout: number; retries: number;
+  protocol: 'rtu' | 'tcp'; mock: boolean; enabled: boolean;
+  slaves: AcqChannel[];
+}
+export interface AcqConfigDoc {
+  links: AcqLink[]; areas: AreaOption[]; version: number; updatedAt: string;
+}
+export interface AcqConfigInput { links: AcqLink[]; areas: AreaOption[] }
+export interface FanConfig {
+  pointId: string; enabled: boolean; autoMode: boolean;
+  startThresholdV: number; stopThresholdV: number;
+  relay: RelayConfig; updatedAt: string;
+}
+export interface FanConfigInput {
+  enabled: boolean; autoMode: boolean; startThresholdV: number;
+  stopThresholdV: number; relay: RelayConfig;
+}
+export interface ScreenSnapshot {
+  ts: string; overview: Overview; points: PointSnapshot[];
+  readings: Reading[]; offlineEvents: OfflineEvent[];
+  legend: LevelConfig; broadcastText: string;
+}
+export interface ApiEnvelope<T> { code: number; message: string; data: T; requestId: string }
+export interface ApiError { error: { code: string; message: string; requestId: string; details?: unknown } }
+
+/** 角色：viewer 只读展示界面；admin 可编辑配置、控制风机、管理用户 */
+export type UserRole = 'admin' | 'viewer';
+export interface PublicUser {
+  id: string; username: string; role: UserRole; enabled: boolean;
+  ver: number; createdAt: string; lastLoginAt: string | null;
+}
+/** 工艺参数来源诊断（权威源为第三方接口） */
+export interface ParamState {
+  source: 'upstream' | 'cache' | 'seed';
+  fetchedAt: string; stale: boolean; writable: boolean;
+  upstreamName: string; version: number; updatedAt: string;
+}
