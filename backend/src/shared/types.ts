@@ -37,9 +37,18 @@ export interface OfflineEvent {
   time: string;
 }
 
+/**
+ * 左列「实时概况 / 静电报警统计」派生指标，口径对齐 esd-screen-monitor 的 kpi.js：
+ * 全部由第三方快照点位 + 进程内趋势缓存实时计算，不落库、不形成第二数据源。
+ */
 export interface Overview {
-  onlinePoints: number;
-  totalPoints: number;
+  onlinePoints: number;         // 在线传感器
+  offlinePoints: number;        // 离线
+  totalPoints: number;          // 接入点位（配置总数）
+  onlineRate: number;           // 在线率 = 在线 / 接入点位（%）
+  normalRate: number;           // 在线点位正常率 = 在线且无报警 / 在线（%）
+  level1: number; level2: number; level3: number; // 各级报警点位数
+  peakV: number;                // 峰值(V)：近 2 分钟全场最大绝对电压
   pending: number;
   refreshSeconds: number;
   networkStatus: string;

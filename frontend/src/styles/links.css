@@ -1,7 +1,8 @@
 /* 串口服务器配置（采集链路 / 从站通道） */
-.link-modal{width:1180px;max-width:96vw;height:88vh}
-.lk-body{display:flex;flex-direction:column;gap:10px}
-.lk-toolbar{display:flex;align-items:center;gap:10px;justify-content:flex-end;position:sticky;top:0;z-index:2;background:rgba(6,24,46,.95);padding:4px 0}
+/* 固定在可视区域内：头部/底部常驻，长链路列表只在内容区滚动（无需缩放网页） */
+.link-modal{width:1180px;max-width:96vw;height:min(88dvh,900px);max-height:calc(100dvh - 32px)}
+.lk-body{display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain;scroll-padding-top:80px}
+.lk-toolbar{display:flex;align-items:center;gap:10px;justify-content:flex-end;position:sticky;top:0;z-index:5;background:rgba(6,24,46,.97);padding:4px 0;border-bottom:1px solid rgba(47,168,255,.18)}
 .lk-hint{margin-right:auto;color:var(--muted);font-size:11px}
 .btn.danger{border-color:rgba(255,74,85,.5);color:#ff9aa2}
 .btn.danger:hover:not(:disabled){background:rgba(255,74,85,.18)}
@@ -14,9 +15,10 @@
 .lk-area-row input{width:180px;padding:4px 8px;background:rgba(0,30,60,.7);border:1px solid rgba(56,189,248,.35);border-radius:4px;color:var(--white);font-size:12px}
 .lk-areas>.btn{align-self:flex-start}
 
-.lk-card{border:1px solid rgba(56,189,248,.22);border-radius:6px;background:rgba(8,28,56,.42);overflow:hidden}
+.lk-card{border:1px solid rgba(56,189,248,.22);border-radius:6px;background:rgba(8,28,56,.42)}
 .lk-card.lk-disabled{border-color:rgba(95,118,145,.28);background:rgba(6,18,36,.45);opacity:.62}
-.lk-card-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:9px 12px;background:rgba(10,40,76,.5);border-bottom:1px solid rgba(47,168,255,.18)}
+/* 标题栏吸顶：滚动查看长从站列表时，该链路的「＋ 添加从站」始终可点 */
+.lk-card-head{position:sticky;top:38px;z-index:3;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:9px 12px;background:rgba(10,40,76,.97);border-bottom:1px solid rgba(47,168,255,.18);border-radius:5px 5px 0 0}
 .lk-id{color:#8fe6ff;font-weight:700;font-size:13px;min-width:28px}
 .lk-card-head label{display:flex;align-items:center;gap:4px;color:#a5edff;font-size:11.5px}
 .lk-card-head label.chk{cursor:pointer}
@@ -46,5 +48,6 @@
 .lk-levels .lv2{border-color:rgba(251,146,60,.5);color:var(--orange)}
 .lk-levels .lv3{border-color:rgba(251,113,133,.5);color:#fb7185}
 .lk-slave .btn.danger{margin-left:auto;padding:3px 10px}
+.lk-head-add{padding:3px 9px;font-size:11px;border-style:dashed;white-space:nowrap}
 .lk-add-slave{align-self:flex-start;padding:4px 12px;border-style:dashed}
 .lk-empty{text-align:center;color:var(--muted);padding:40px 0;font-size:12px}

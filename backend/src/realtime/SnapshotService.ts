@@ -62,15 +62,28 @@ export class SnapshotService {
       this.trend.append(points, ts);
       this.trend.prune(points.map(p => p.id));
       await this.applyAlarmLifecycle(points, ts);
+      // 左列 KPI 与桌面工具 kpi.js 同口径：由本轮第三方快照点位 + 内存趋势缓存派生
+      const onlinePoints = points.filter(p => p.online).length;
+      const offlinePoints = points.length - onlinePoints;
+      const normalPoints = points.filter(p => p.online && p.level === 0).length;
+      const lv = [0, 0, 0, 0];
+      for (const p of points) lv[p.level]++;
+      let peakV = this.trend.peakAbs(120_000, env.UPSTREAM_POLL_INTERVAL_MS);
+      for (const p of points) if (p.online) peakV = Math.max(peakV, Math.abs(p.fieldV));
       const snapshot: ScreenSnapshot = {
         ts,
         overview: {
-          onlinePoints: points.filter(p => p.online).length,
+          ...raw.overview,
+          onlinePoints,
+          offlinePoints,
           totalPoints: points.length,
+          onlineRate: points.length > 0 ? (onlinePoints * 100) / points.length : 0,
+          normalRate: onlinePoints > 0 ? (normalPoints * 100) / onlinePoints : 0,
+          level1: lv[1], level2: lv[2], level3: lv[3],
+          peakV: Math.round(peakV),
           pending: raw.overview?.pending ?? points.filter(p => p.level >= 2 || p.fanStatus === 'fault').length,
           refreshSeconds: Math.round(env.UPSTREAM_POLL_INTERVAL_MS / 1000),
           networkStatus: raw.overview?.networkStatus ?? '监测网络运行正常',
-          ...raw.overview,
         },
         points,
         readings: raw.readings.slice(0, 12),

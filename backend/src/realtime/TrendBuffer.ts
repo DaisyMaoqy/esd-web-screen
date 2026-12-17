@@ -76,6 +76,20 @@ export class TrendBuffer {
     };
   }
 
+  /**
+   * 全场近 windowMs 内的最大绝对电压（桌面工具 kpi.js「峰值(V)」口径：
+   * 近 2 分钟滚动窗口内所有点位 |v| 的最大值，窗口空时由调用方保底取当前瞬时值）。
+   * 按轮询周期换算成每点位最近 N 个点，避免每次刷新全量扫描 24h 缓冲。
+   */
+  peakAbs(windowMs: number, pollIntervalMs: number): number {
+    const limit = Math.max(1, Math.ceil(windowMs / Math.max(1, pollIntervalMs)));
+    let peak = 0;
+    for (const arr of this.series.values()) {
+      for (const p of arr.slice(-limit)) if (Math.abs(p.v) > peak) peak = Math.abs(p.v);
+    }
+    return peak;
+  }
+
   /** 点位消失时清理，避免长期运行内存增长 */
   prune(activeIds: string[]): void {
     const keep = new Set(activeIds);

@@ -33,7 +33,19 @@ async function main() {
   check('GET /snapshot 含点位与双表', snap.status === 200 && snap.json?.data?.points?.length > 0 && Array.isArray(snap.json.data.readings));
   check('响应含 requestId', Boolean(snap.json?.requestId));
   check('GET /points', (await call('GET', '/points')).status === 200);
-  check('GET /overview', (await call('GET', '/overview')).status === 200);
+  const ov = await call('GET', '/overview');
+  check('GET /overview', ov.status === 200);
+  const o = ov.json?.data;
+  check('概况含在线/离线/接入点位/在线率/正常率/三级报警/峰值(V)',
+    o && ['onlinePoints', 'offlinePoints', 'totalPoints', 'onlineRate', 'normalRate', 'level1', 'level2', 'level3', 'peakV']
+      .every(k => typeof o[k] === 'number'));
+  check('在线 + 离线 = 接入点位', o?.onlinePoints + o?.offlinePoints === o?.totalPoints);
+  check('在线率 = 在线 / 接入点位', Math.abs(o?.onlineRate - (o?.totalPoints ? o.onlinePoints * 100 / o.totalPoints : 0)) < 0.01);
+  check('在线点位正常率在 0~100', o?.normalRate >= 0 && o?.normalRate <= 100);
+  check('各级报警点位数不超过接入点位', ['level1', 'level2', 'level3'].every(k => o?.[k] >= 0 && o[k] <= o?.totalPoints));
+  check('峰值(V) ≥ 当前全场最大 |静电压|',
+    o?.peakV >= Math.max(0, ...(snap.json?.data?.points ?? []).filter(p => p.online).map(p => Math.abs(p.fieldV))));
+  check('/snapshot.overview 与 /overview 同源', snap.json?.data?.overview?.peakV === o?.peakV);
   check('GET /readings', (await call('GET', '/readings')).status === 200);
   check('GET /offline-events', (await call('GET', '/offline-events')).status === 200);
   check('GET /fans', (await call('GET', '/fans')).status === 200);
