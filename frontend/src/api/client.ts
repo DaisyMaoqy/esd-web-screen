@@ -1,7 +1,8 @@
 import { API_BASE, EP } from './endpoints.js';
 import type {
   AcqConfigDoc, AcqConfigInput, AcqLink, ApiEnvelope, ApiError, FanConfig, FanConfigInput,
-  GlobalConfig, ParamState, PublicUser, RelayConfig, RelayTestResult, ScreenSnapshot, UserRole,
+  GlobalConfig, ParamState, PointDetail, PointHistory, PublicUser, RelayConfig,
+  RelayTestResult, ScreenSnapshot, UserRole,
 } from '../types/domain.js';
 
 export class ApiClientError extends Error {
@@ -97,6 +98,11 @@ export function friendlyError(e: unknown): string {
 
 export const api = {
   getSnapshot: () => request<ScreenSnapshot>(EP.snapshot),
+  /** 点位详情：实时监测（趋势为第三方快照的内存滚动缓存） */
+  getPointDetail: (id: string) => request<PointDetail>(EP.pointDetail(id)),
+  /** 点位详情：历史回放（转发第三方历史接口） */
+  getPointHistory: (id: string, from: string, to: string, limit?: number) =>
+    request<PointHistory>(EP.pointHistory(id, from, to, limit)),
   getFanConfigs: () => request<FanConfig[]>(EP.fanConfigs),
   getConfig: () => request<GlobalConfig>(EP.config),
   saveConfig: (c: GlobalConfig) => request<GlobalConfig>(EP.config, { method: 'PUT', body: c }),

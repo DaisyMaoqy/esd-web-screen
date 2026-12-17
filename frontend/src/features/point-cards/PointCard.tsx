@@ -8,6 +8,8 @@ interface Props {
   authed: boolean;
   onNeedLogin: () => void;
   onNotify: (msg: string | null) => void;
+  /** 点击卡片查看点位详情（实时监测 / 历史回放），风机按钮区域不触发 */
+  onOpenDetail: (id: string) => void;
 }
 
 const sensorSVG = (
@@ -22,10 +24,14 @@ const sensorSVG = (
 const baseHTML = <div className="base"><div className="ring2" /><div className="ring1" /><div className="plate" /><div className="cap" /></div>;
 
 /** 单组「传感器 + 风机」卡片：风机工况用 GIF 动态体现 */
-export function PointCard({ point, index, authed, onNeedLogin, onNotify }: Props) {
+export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenDetail }: Props) {
   const id = String(index + 1).padStart(2, '0');
   return (
-    <div className={`card ${point.level === 3 ? 'alert-3' : point.level === 2 ? 'alert-2' : ''}`} data-card={point.id}>
+    <div className={`card ${point.level === 3 ? 'alert-3' : point.level === 2 ? 'alert-2' : ''}`}
+      data-card={point.id} title={`点击查看 ${point.area} · ${point.name} 点位详情`}
+      role="button" tabIndex={0}
+      onClick={() => onOpenDetail(point.id)}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenDetail(point.id); } }}>
       <div className="card-tag"><b>{id}</b> / {point.area} · {point.name}</div>
       <div className="icon-col">
         <div className="orbit-row">

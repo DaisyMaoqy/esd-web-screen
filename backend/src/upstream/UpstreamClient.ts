@@ -1,6 +1,14 @@
-import type { RelayConfig, UpstreamParams, UpstreamSnapshot } from '../shared/types.js';
+import type { HistoryRow, RelayConfig, UpstreamParams, UpstreamSnapshot } from '../shared/types.js';
 
 export type FanCommand = 'run' | 'stop';
+
+/** 历史回放查询条件：ISO 时间串，limit 由 env.HISTORY_MAX_ROWS 约束 */
+export interface HistoryQuery {
+  pointId: string;
+  from: string;
+  to: string;
+  limit: number;
+}
 
 export interface CommandResult {
   accepted: boolean;
@@ -26,6 +34,8 @@ export interface ParamsWriteResult {
 export interface UpstreamClient {
   readonly name: string;
   fetchSnapshot(): Promise<UpstreamSnapshot>;
+  /** 点位历史采样：由第三方历史库提供，本系统不落采样数据 */
+  fetchHistory(q: HistoryQuery): Promise<HistoryRow[]>;
   fetchParams(): Promise<UpstreamParams>;
   saveParams(p: UpstreamParams): Promise<ParamsWriteResult>;
   sendCommand(pointId: string, command: FanCommand, relay: RelayConfig): Promise<CommandResult>;

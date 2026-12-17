@@ -13,6 +13,7 @@ import { LinkConfigModal } from './features/link-config/LinkConfigModal.js';
 import { LoginDialog } from './features/fan-control/LoginDialog.js';
 import { UserManageModal } from './features/users/UserManageModal.js';
 import { Alerts } from './features/alerts/Alerts.js';
+import { PointDetailModal } from './features/point-detail/PointDetailModal.js';
 
 /** 版面与原型《静电监控系统大屏(1).html》一致：顶栏 / 图例 / 左概况+六卡片 / 底部双表 */
 export default function App() {
@@ -23,6 +24,7 @@ export default function App() {
   const [linksOpen, setLinksOpen] = useState(false);
   const [usersOpen, setUsersOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [detailPointId, setDetailPointId] = useState<string | null>(null);
 
   useEffect(() => onAuthChange((t, r) => { setAuthed(Boolean(t)); setRole(r); }), []);
 
@@ -42,7 +44,8 @@ export default function App() {
       <Legend snapshot={snapshot} />
       <div className="main">
         <OverviewPanel overview={snapshot?.overview} refreshSeconds={snapshot?.overview.refreshSeconds} />
-        <PointCards snapshot={snapshot} authed={isAdmin} onNeedLogin={() => setLoginOpen(true)} onNotify={pushNotice} />
+        <PointCards snapshot={snapshot} authed={isAdmin} onNeedLogin={() => setLoginOpen(true)}
+          onNotify={pushNotice} onOpenDetail={setDetailPointId} />
       </div>
       <div className="bottom">
         <RealtimeTable snapshot={snapshot} />
@@ -55,6 +58,8 @@ export default function App() {
       <UserManageModal open={usersOpen} onClose={() => setUsersOpen(false)} onNotify={pushNotice} />
       <LoginDialog open={loginOpen} onClose={() => setLoginOpen(false)}
         onSuccess={(name, r) => pushNotice(`${name} 已登录（${r === 'admin' ? '管理员：可编辑配置' : '普通用户：只读展示'}）`)} />
+      <PointDetailModal pointId={detailPointId} snapshot={snapshot}
+        onClose={() => setDetailPointId(null)} onNotify={pushNotice} />
       <Alerts notice={notice} conn={conn} lastAlarm={lastAlarm} onDismiss={() => pushNotice(null)} />
     </div>
   );

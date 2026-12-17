@@ -18,7 +18,7 @@
 ```
 
 - **本系统不做现场采集**：图一左侧现场设备与串口服务器由第三方负责，后端只通过第三方接口接收数据。
-- **本系统不存时序采样**：第三方数据库已有传感器历史，本地只保留内存快照（最近一帧 + 最近 12 条表格数据）。
+- **本系统不存时序采样**：第三方数据库已有传感器历史，本地只保留内存快照（最近一帧 + 最近 12 条表格数据）与进程内趋势滚动缓存（`TrendBuffer`，默认 14400 点/点位 ≈ 24 小时，仅供点位详情曲线与统计，重启重新累计、不落库）。
 - **数据库用途收敛**：第三方托管的库里只建**本系统自有元数据表** —— `app_user`（用户/角色）、`refresh_token`、`command_audit`、`alarm_event`；不碰第三方业务数据。
 - **工艺参数不落库**：全局阈值、风机控制阈值与继电器、采集链路与点位参数的**唯一权威源是第三方参数接口**（`GET/PUT /monitor/params`），`ParamGateway` 只做短 TTL 读透缓存与异常回退，避免双主源。
 
@@ -26,11 +26,12 @@
 
 1. `Poller`（默认 6s，单飞防重叠）→ `UpstreamClient.fetchSnapshot()` 并发取 3 个接口路径。
 2. `normalizePoints/Readings/Offline` 归一化；`ParamGateway.get()` 读第三方参数 → `SnapshotService` 按 `params.global.levels` 判级（若通道配了独立阈值，按 `deviceId` 覆盖）、写告警生命周期、生成播报文案。
-3. 写 `SnapshotStore` 内存快照 → `EventBus` 广播 `snapshot` SSE 事件（首连补发当前快照，15s 心跳，前端 45s 无事件自动重连）。
+3. 每轮同时把归一化点位写入 `TrendBuffer`（内存环形缓冲，容量 `TREND_BUFFER_SIZE`）；写 `SnapshotStore` 内存快照 → `EventBus` 广播 `snapshot` SSE 事件（首连补发当前快照，15s 心跳，前端 45s 无事件自动重连）。
 4. 前端 `useScreenData` 首屏 GET `/snapshot` + SSE 订阅，按功能模块渲染；`PointCard` 用 `fan-{run,stop,fault}.gif` 表现工况。
 5. 控制链路：`FanControl`（仅 admin 渲染按钮）→ `POST /fans/:id/command`（JWT + `requireRole('admin')`）→ `FanService` 校验启用状态/阈值 → 模拟模式只记审计，真实模式 `upstream.sendCommand` 下发第三方（带继电器配置与算定好的 `coilAction`）→ 写 `command_audit` → 乐观更新快照 + 广播 `fan`/`snapshot` → 下一轮轮询以第三方状态校正。
 6. 继电器设置链路：配置弹窗 → `POST /fans/:id/relay/test` 只读探测网络通畅 → `PUT /fans/:id/config` 校验 DO 路号唯一 → 必要时先安全停机 → `ParamGateway.write` 写回第三方参数接口并失效缓存，立即生效（无需重启）。
 7. 采集链路配置链路：`features/link-config` → `GET/PUT /links`（整份写回第三方 + 网关留存上一版）→ 独立阈值进入下一轮判级；`POST /links/:linkId/test` 复用第三方只读探测。本系统不直连串口服务器，链路配置只作元数据。
+8. 点位详情链路：点击卡片 → `features/point-detail`（⚡ 实时监测 / 📜 历史回放）→ `GET /points/:id/detail` 取 `TrendBuffer` 最近 120 点趋势与统计（SVG 自绘趋势图，无图表库）；切历史页签 → `GET /points/:id/history` 经 `UpstreamClient.fetchHistory()` 转发第三方历史接口、`normalizeHistory` 归一字段、`levelsFor(deviceId)` 按当前阈值重算等级。viewer 与匿名均可查看（属展示界面）。
 
 ## 三、工程稳健性约定
 
@@ -51,6 +52,7 @@
 | 图例条（等级色 / 实时播报） | `features/legend` | `/snapshot.legend`、`broadcastText` |
 | 左侧实况概况（在线点位 418 / 总数 420） | `features/overview` | `/snapshot.overview` |
 | 六组「传感器 + 风机」卡片（三条斜切信息条） | `features/point-cards` + `fan-control` | `/snapshot.points` + 三态 GIF |
+| 点位详情弹窗（新增，参照桌面工具 detail-modal） | `features/point-detail`（`Gauge` / `TrendChart`） | `/points/:id/detail`、`/points/:id/history` |
 | 底部「实时点位静电数据」表 | `features/realtime-table` | `/snapshot.readings` |
 | 底部「实时点位离线消息」表 | `features/offline-table` | `/snapshot.offlineEvents` |
 | 配置弹窗（新增） | `features/config-modal` | `/config`、`/fans/configs`、`/fans/:id/config` |
@@ -63,7 +65,7 @@
 | 取舍 | 说明 |
 |---|---|
 | 不引入 Redis / ORM / WebSocket | 单实例大屏 + 6s 轮询足够；SSE 比 WS 轻、穿 Nginx 简单 |
-| 采样数据不落本地 | 避免与第三方库双写；历史查询接口预留转发位 |
+| 采样数据不落本地 | 避免与第三方库双写；历史回放已转发第三方接口，实时趋势只做进程内滚动缓存（非持久化、不形成第二数据源） |
 | 自动联动默认关闭 | 继电器属物理动作，必须显式开启；滞回 + 60s 节流防抖动 |
 | 真实继电器默认关闭 | 默认模拟模式只记录不驱动，现场未联调完成前不会误动作设备 |
 | 切换继电器配置前安全停机 | 用旧链路先停机再落库，停机失败即阻断保存，避免配置已改设备仍在运行 |
@@ -75,5 +77,5 @@
 | 工艺参数唯一权威源 | 阈值/继电器/链路点位只走第三方接口，本地库不存；接口异常用缓存并标记 stale，stale 时拒绝写入 |
 | `deviceId` 全局唯一 | 与第三方点位 id 对齐，避免通道数据互相覆盖，同时支撑独立阈值 |
 | 控制命令乐观更新 | 大屏即时反馈，下一轮第三方数据校正；失败写 rejected 审计且不改状态 |
-| 第三方接口字段未定 | 全部映射收敛在 `upstream/http.ts` 的 4 个 normalize 函数（含 `normalizeParams`），契约确认后只改一处 |
+| 第三方接口字段未定 | 全部映射收敛在 `upstream/http.ts` 的 normalize 函数（含 `normalizeParams` / `normalizeHistory`），契约确认后只改一处 |
 | 数据库类型未定 | `Store` 接口与pg/memory 实现解耦，MySQL 可增量加入而不动业务层 |

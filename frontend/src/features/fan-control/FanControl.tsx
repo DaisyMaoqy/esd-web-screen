@@ -33,7 +33,7 @@ export function FanControl({ point, authed, onNeedLogin, onNotify }: Props) {
   };
 
   return (
-    <div className="fan-ctrl">
+    <div className="fan-ctrl" onClick={e => e.stopPropagation()}>
       <span className="fc-label">风机控制</span>
       {!authed
         ? <span className="fc-readonly">只读 · 管理员可控制</span>

@@ -53,6 +53,27 @@ async function main() {
   const pointId = snap.json?.data?.points?.[0]?.id;
   check('未登录控制 401', (await call('POST', `/fans/${pointId}/command`, { command: 'stop' })).status === 401);
 
+  // 点位详情（实时监测 / 历史回放）：普通用户也可查看，属于展示界面
+  const detail = await call('GET', `/points/${pointId}/detail`);
+  check('GET /points/:id/detail 含点位/趋势/统计/阈值',
+    detail.status === 200 && detail.json?.data?.point?.id === pointId
+    && Array.isArray(detail.json.data.trend) && typeof detail.json.data.stats?.count === 'number'
+    && detail.json.data.levels?.level3 > 0);
+  check('实时趋势最多 120 点且字段完整',
+    (detail.json?.data?.trend?.length ?? 0) <= 120
+    && (detail.json?.data?.trend ?? []).every(p => typeof p.t === 'string' && Number.isFinite(p.v)));
+  const hFrom = new Date(Date.now() - 3_600_000).toISOString();
+  const hTo = new Date().toISOString();
+  const hist = await call('GET', `/points/${pointId}/history?from=${encodeURIComponent(hFrom)}&to=${encodeURIComponent(hTo)}&limit=50`);
+  check('GET /points/:id/history 转发第三方历史接口',
+    hist.status === 200 && hist.json?.data?.pointId === pointId && Array.isArray(hist.json.data.rows) && hist.json.data.rows.length > 0);
+  check('历史采样按当前阈值判级', (hist.json?.data?.rows ?? []).every(r => r.level >= 0 && r.level <= 3));
+  check('历史查询时间格式非法 400', (await call('GET', `/points/${pointId}/history?from=bad&to=${encodeURIComponent(hTo)}`)).status === 400);
+  check('历史查询起止颠倒 400', (await call('GET', `/points/${pointId}/history?from=${encodeURIComponent(hTo)}&to=${encodeURIComponent(hFrom)}`)).status === 400);
+  check('历史查询跨度超三年 400', (await call('GET', `/points/${pointId}/history?from=2020-01-01T00:00:00Z&to=${encodeURIComponent(hTo)}`)).status === 400);
+  check('历史 limit 越界 400', (await call('GET', `/points/${pointId}/history?from=${encodeURIComponent(hFrom)}&to=${encodeURIComponent(hTo)}&limit=999999`)).status === 400);
+  check('不存在点位的详情 404', (await call('GET', '/points/NO_SUCH_POINT/detail')).status === 404);
+
   if (PASSWORD) {
     const login = await call('POST', '/auth/login', { username: USER, password: PASSWORD });
     const token = login.json?.data?.accessToken;
@@ -175,6 +196,8 @@ async function main() {
       check('普通用户登录返回 viewer 角色', Boolean(vToken) && vLogin.json?.data?.role === 'viewer');
       if (vToken) {
         check('viewer 可读展示数据', (await call('GET', '/snapshot', undefined, vToken)).status === 200);
+        check('viewer 可查看点位详情', (await call('GET', `/points/${pointId}/detail`, undefined, vToken)).status === 200);
+        check('viewer 可查看历史回放', (await call('GET', `/points/${pointId}/history?from=${encodeURIComponent(hFrom)}&to=${encodeURIComponent(hTo)}&limit=20`, undefined, vToken)).status === 200);
         check('viewer 保存全局配置 403', (await call('PUT', '/config', gCfg, vToken)).status === 403);
         check('viewer 保存链路配置 403', (await call('PUT', '/links', baseCfg, vToken)).status === 403);
         check('viewer 保存风机配置 403', (await call('PUT', `/fans/${mainId}/config`, base, vToken)).status === 403);

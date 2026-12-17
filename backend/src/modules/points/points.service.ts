@@ -1,6 +1,12 @@
 import type { AppContext } from '../../shared/context.js';
-import { notFound } from '../../errors/AppError.js';
-import type { Overview, PointSnapshot, Reading, OfflineEvent, ScreenSnapshot } from '../../shared/types.js';
+import { notFound, upstreamError } from '../../errors/AppError.js';
+import { env } from '../../config/env.js';
+import { gradeByVoltage } from '../../realtime/SnapshotService.js';
+import type { HistoryQuery } from '../../upstream/UpstreamClient.js';
+import type {
+  LevelConfig, Overview, PointDetail, PointHistory, PointSnapshot, Reading,
+  OfflineEvent, ScreenSnapshot,
+} from '../../shared/types.js';
 
 export class PointsService {
   constructor(private readonly ctx: AppContext) {}
@@ -19,4 +25,53 @@ export class PointsService {
   async overview(): Promise<Overview> { return (await this.snapshot()).overview; }
   async readings(limit = 12): Promise<Reading[]> { return (await this.snapshot()).readings.slice(0, limit); }
   async offlineEvents(limit = 12): Promise<OfflineEvent[]> { return (await this.snapshot()).offlineEvents.slice(0, limit); }
+
+  /** 当前生效阈值：通道独立阈值优先，语义与桌面工具 levelsFor(deviceId) 一致 */
+  async levelsFor(deviceId: string): Promise<LevelConfig> {
+    const doc = await this.ctx.params.get();
+    for (const l of doc.links) {
+      const s = l.slaves.find(x => x.deviceId === deviceId);
+      if (s?.levels) return s.levels;
+    }
+    return doc.global.levels;
+  }
+
+  /**
+   * 点位详情：当前值来自第三方快照；趋势/统计来自该快照的进程内滚动缓存（不落库）。
+   * 普通用户（viewer）也可查看，属于「展示界面」范畴。
+   */
+  async detail(id: string): Promise<PointDetail> {
+    const point = await this.getPoint(id);
+    return {
+      point,
+      trend: this.ctx.trend.recent(id, 120),
+      stats: this.ctx.trend.stats(id, env.UPSTREAM_POLL_INTERVAL_MS),
+      trendSeconds: Math.round(120 * env.UPSTREAM_POLL_INTERVAL_MS / 1000),
+      levels: await this.levelsFor(id),
+      source: 'upstream-snapshot',
+    };
+  }
+
+  /** 历史回放：唯一数据源是第三方历史接口，本系统只做转发、字段归一与按当前阈值判级 */
+  async history(id: string, q: Omit<HistoryQuery, 'pointId'>): Promise<PointHistory> {
+    await this.getPoint(id);
+    let rows;
+    try {
+      rows = await this.ctx.upstream.fetchHistory({ pointId: id, ...q });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw upstreamError(`第三方历史数据接口不可用：${msg}`);
+    }
+    const levels = await this.levelsFor(id);
+    const graded = rows.map(r => ({ ...r, level: gradeByVoltage(r.v, levels) }));
+    return {
+      pointId: id,
+      rows: graded,
+      total: graded.length,
+      truncated: graded.length >= q.limit,
+      from: q.from,
+      to: q.to,
+      source: this.ctx.upstream.name === 'mock' ? 'mock' : 'upstream',
+    };
+  }
 }

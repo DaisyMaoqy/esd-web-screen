@@ -177,6 +177,59 @@ export interface UpstreamSnapshot {
   overview?: Partial<Overview>;
 }
 
+/* ============ 点位详情（实时趋势 + 第三方历史回放） ============ */
+
+/** 内存趋势缓冲中的采样点，语义对齐桌面工具 state.trendData 的 {t,v} */
+export interface TrendPoint {
+  t: string;
+  v: number;
+  temperature: number | null;
+  humidity: number | null;
+  level: AlarmLevel;
+}
+
+export interface TrendStats {
+  count: number;
+  max: number | null;
+  min: number | null;
+  avg: number | null;
+  maxLevel: AlarmLevel;
+  /** 缓存窗口小时数（容量 × 轮询周期），用于前端标注统计口径 */
+  windowHours: number;
+  since: string | null;
+}
+
+/** GET /points/:id/detail */
+export interface PointDetail {
+  point: PointSnapshot;
+  trend: TrendPoint[];
+  stats: TrendStats;
+  /** 最近 120 秒（按轮询周期 × 趋势点数估算），前端标题展示用 */
+  trendSeconds: number;
+  levels: LevelConfig;
+  source: 'upstream-snapshot';
+}
+
+/** 第三方历史接口返回的单条采样（字段别名由 http.ts 的 normalizeHistory 适配） */
+export interface HistoryRow {
+  t: string;
+  v: number;
+  level: AlarmLevel;
+  temperature: number | null;
+  humidity: number | null;
+}
+
+/** GET /points/:id/history */
+export interface PointHistory {
+  pointId: string;
+  rows: HistoryRow[];
+  total: number;
+  truncated: boolean;
+  from: string;
+  to: string;
+  source: 'upstream' | 'mock';
+}
+
 /* ============ 用户与权限 ============ */
 
 /** viewer = 只能看展示界面；admin = 可编辑配置、控制风机、管理用户 */

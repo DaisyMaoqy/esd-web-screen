@@ -3,10 +3,10 @@ import { logger } from '../shared/logger.js';
 import { upstreamError } from '../errors/AppError.js';
 import { defaultFanConfig, defaultUpstreamParams } from '../db/store.js';
 import type {
-  AcqLink, AlarmLevel, BuzzerConfig, FanConfig, FanStatus, LevelConfig, OfflineEvent,
+  AcqLink, AlarmLevel, BuzzerConfig, FanConfig, FanStatus, HistoryRow, LevelConfig, OfflineEvent,
   PointSnapshot, Reading, RelayConfig, UpstreamParams, UpstreamSnapshot,
 } from '../shared/types.js';
-import type { CommandResult, FanCommand, ParamsWriteResult, RelayProbeResult, UpstreamClient } from './UpstreamClient.js';
+import type { CommandResult, FanCommand, HistoryQuery, ParamsWriteResult, RelayProbeResult, UpstreamClient } from './UpstreamClient.js';
 import { coilAction } from './relayFrame.js';
 
 type AnyObj = Record<string, any>;
@@ -23,6 +23,9 @@ const num = (v: unknown, fallback = 0): number => { const n = Number(v); return 
  *       请求体 {command, relay, coilAction, ts}：coilAction 由后端按 command + reverseDirection 算好，
  *       close=闭合帧 / open=断开帧，第三方网关无需再解释「反转开关方向」。
  *   POST {UPSTREAM_RELAY_TEST_PATH} -> { reachable:boolean, message?:string }（只读探测，禁止下发控制帧）
+ *   GET  {UPSTREAM_HISTORY_PATH}    -> ?pointId=&from=&to=&limit=
+ *        { rows:[{t, v, temperature, humidity}] } | 数组；v 单位 V（建议第三方已换算，勿再乘 1000）
+ *        level 由本服务按当前阈值重算，第三方无需提供
  *   GET  {UPSTREAM_PARAMS_PATH}     -> { global:{levels,buzzer}, fans:[...], links:[...], areas:[...], version, updatedAt }
  *   PUT  {UPSTREAM_PARAMS_PATH}     -> { accepted:boolean, message?:string }；请求体为同一份参数文档
  *        （只读提供方用 UPSTREAM_PARAMS_WRITE=readonly 关闭写入）
@@ -66,6 +69,21 @@ export function normalizeOffline(v: unknown): OfflineEvent[] {
     id: str(r.id, `O${i}`), area: str(r.area, '-'), point: str(r.point ?? r.pointName, '-'),
     status: str(r.status, '离线'), time: str(r.time ?? r.timestamp, ''),
   }));
+}
+
+/** 第三方历史采样 → 领域模型；只归一字段，等级留给服务层按当前阈值重算（避免双口径） */
+export function normalizeHistory(v: unknown): HistoryRow[] {
+  const rows = asArray(
+    (v as AnyObj)?.rows ?? (v as AnyObj)?.data?.rows ?? (v as AnyObj)?.history ??
+    (v as AnyObj)?.samples ?? (v as AnyObj)?.data ?? v,
+  );
+  return rows.map(r => ({
+    t: str(r.t ?? r.ts ?? r.time ?? r.timestamp ?? r.sampleTime, ''),
+    v: num(r.v ?? r.valueV ?? r.value ?? r.voltage ?? r.fieldV),
+    level: 0 as AlarmLevel,
+    temperature: r.temperature === null || r.temperature === undefined ? null : num(r.temperature),
+    humidity: r.humidity === null || r.humidity === undefined ? null : num(r.humidity),
+  })).filter(r => r.t);
 }
 
 /* ===== 工艺参数归一化：只此一处适配第三方字段，服务层不感知供应商差异 ===== */
@@ -172,6 +190,12 @@ export class HttpUpstreamClient implements UpstreamClient {
     });
     if (!res.ok) throw new Error(`第三方 GET ${path} 返回 ${res.status}`);
     return res.json();
+  }
+
+  /** 历史回放：第三方采样库提供，字段别名由 normalizeHistory 一处适配 */
+  async fetchHistory(q: HistoryQuery): Promise<HistoryRow[]> {
+    const raw = await this.get(env.UPSTREAM_HISTORY_PATH, q as unknown as Record<string, string | number>);
+    return normalizeHistory(raw).slice(0, q.limit);
   }
 
   /** 工艺参数（阈值/风机/链路点位）唯一权威源 */

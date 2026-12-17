@@ -4,6 +4,10 @@ export const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined
 export const EP = {
   snapshot: '/snapshot',
   points: '/points',
+  pointDetail: (id: string) => `/points/${encodeURIComponent(id)}/detail`,
+  pointHistory: (id: string, from: string, to: string, limit?: number) =>
+    `/points/${encodeURIComponent(id)}/history?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}` +
+    (limit ? `&limit=${limit}` : ''),
   overview: '/overview',
   readings: '/readings',
   offlineEvents: '/offline-events',

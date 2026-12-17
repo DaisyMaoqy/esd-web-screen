@@ -1,0 +1,66 @@
+/* 点位详情弹窗：配色/仪表/趋势/历史表格对齐 esd-screen-monitor 详情弹窗 */
+
+.detail-modal{width:1080px;max-width:96vw;height:82vh}
+.detail-tabs{flex:none;display:flex;align-items:center;gap:8px;padding:8px 20px;border-bottom:1px solid rgba(47,168,255,.2);background:rgba(6,26,52,.5)}
+.detail-tab{padding:6px 14px;background:rgba(10,40,75,.7);border:1px solid rgba(47,168,255,.28);color:#7fa8d4;font-size:12px;cursor:pointer;border-radius:4px}
+.detail-tab:hover{color:var(--cyan);border-color:rgba(90,200,255,.6)}
+.detail-tab.on{background:linear-gradient(135deg,rgba(34,211,238,.85),rgba(14,165,233,.85));border-color:transparent;color:#001e3c;font-weight:600}
+.detail-src{margin-left:auto;color:#6f96bd;font-size:10.5px}
+.detail-body{display:flex;flex-direction:column;gap:12px}
+.detail-error{color:#ff9a6a;font-size:11.5px;background:rgba(80,20,30,.35);border-left:2px solid var(--red);padding:7px 10px;border-radius:3px}
+
+/* 上排概览：仪表 + 读数 + 温湿度 + 统计 */
+.gauge-panel{flex:none;background:rgba(9,43,72,.6);border:1px solid rgba(56,189,248,.15);border-radius:10px;padding:10px 14px;display:flex;align-items:center;gap:14px;min-height:172px}
+.gauge-wrap{flex:0 1 260px;min-width:190px;height:148px;display:flex;align-items:center;justify-content:center}
+.gauge-svg{display:block;width:100%;height:100%}
+.gauge-reading{flex:0 0 140px;text-align:center}
+.gauge-num b{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;color:#00d9ff}
+.gauge-num span{font-size:13px;color:#7fa8d4;margin-left:5px}
+.gauge-level{font-size:13px;margin-top:8px}
+.gauge-minis{flex:1 1 210px;min-width:170px;display:flex;flex-direction:column;gap:8px}
+.mini-row{display:flex;gap:8px}
+.mini-stat{flex:1;min-width:0;background:rgba(8,28,56,.7);border:1px solid rgba(56,189,248,.12);border-radius:8px;padding:7px;text-align:center}
+.mini-stat b{display:block;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#eaf8ff}
+.mini-stat span{display:block;margin-top:3px;font-size:11px;color:#a8c6df;white-space:nowrap}
+.storage-info{flex:1 1 250px;min-width:200px;background:rgba(6,26,50,.55);border:1px solid rgba(56,189,248,.14);border-radius:8px;padding:8px 12px}
+.storage-info h4{color:#8fe6ff;font-size:12px;font-weight:600;margin-bottom:4px}
+.storage-info table{width:100%;font-size:11px;color:#bcd9f2;border-collapse:collapse}
+.storage-info td{padding:2px 4px}
+.storage-info td:last-child{text-align:right;color:#eaf8ff;font-variant-numeric:tabular-nums}
+.storage-info small{display:block;margin-top:4px;color:#6f96bd;font-size:10px}
+
+/* 趋势图（SVG 自绘，无第三方图表依赖） */
+.chart-panel{flex:none;background:rgba(9,43,72,.6);border:1px solid rgba(56,189,248,.15);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;min-width:0}
+.chart-title{flex:none;font-size:12px;color:#7fa8d4;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.chart-title span{white-space:nowrap}
+.trend-chart{position:relative;width:100%;height:230px;flex:none}
+.tc-svg{display:block;width:100%;height:100%}
+.tc-ytick{position:absolute;left:0;width:54px;text-align:right;transform:translateY(-50%);font-size:10px;color:#7fa8d4;pointer-events:none}
+.tc-xtick{position:absolute;bottom:0;transform:translateX(-50%);font-size:10px;color:#7fa8d4;white-space:nowrap;pointer-events:none}
+.tc-tip{position:absolute;transform:translate(-50%,-112%);min-width:120px;padding:6px 9px;background:rgba(6,20,42,.94);border:1px solid #1d5b9e;color:#d8ecff;font-size:11px;line-height:1.6;pointer-events:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.tc-tip b{color:#00d9ff;font-size:12px}
+.tc-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#4a6b85;font-size:13px;pointer-events:none}
+
+/* 历史回放 */
+.history-controls{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:rgba(8,28,56,.5);border:1px solid rgba(56,189,248,.15);border-radius:8px;padding:9px 12px}
+.history-controls label{font-size:12px;color:#7fa8d4}
+.history-controls input[type=datetime-local]{background:rgba(8,28,56,.8);border:1px solid rgba(56,189,248,.3);color:#c8f6ff;border-radius:4px;padding:5px 8px;font-size:12px;color-scheme:dark}
+.history-controls input:focus{outline:none;border-color:#22d3ee}
+.history-range-info{flex:none;color:#6f96bd;font-size:10.5px;margin:-4px 0 0 2px}
+.hist-chart .trend-chart{height:210px}
+.hist-col{flex:1;min-height:150px;display:flex;flex-direction:column;gap:8px}
+.table-scroll{flex:1;min-height:0;max-height:230px;overflow:auto;border:1px solid rgba(56,189,248,.15);border-radius:7px;background:rgba(8,28,56,.35)}
+.table-scroll::-webkit-scrollbar{width:7px}
+.table-scroll::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#39a9ff,#1e6fb5);border-radius:4px}
+.history-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11.5px;color:#c8f6ff}
+.history-table th{position:sticky;top:0;z-index:2;padding:7px 5px;background:#0a2d4c;white-space:nowrap;font-weight:600}
+.history-table td{padding:6px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;font-variant-numeric:tabular-nums}
+.history-table th:nth-child(1){width:60px}.history-table th:nth-child(2){width:27%}
+.history-table th:nth-child(3){width:18%}.history-table th:nth-child(4){width:12%}
+.hist-empty{color:#6f96bd;padding:18px 0}
+.history-pager{flex:none;display:flex;align-items:center;gap:8px;padding:6px 8px;background:rgba(8,28,56,.45);border:1px solid rgba(56,189,248,.15);border-radius:7px;font-size:11px;color:#7fa8d4}
+.pager-btn{padding:3px 10px;background:rgba(34,211,238,.08);border:1px solid rgba(56,189,248,.28);border-radius:4px;color:#7dd3fc;cursor:pointer;font-size:11px;white-space:nowrap}
+.pager-btn:hover:not(:disabled){background:rgba(34,211,238,.18);color:#a5edff}
+.pager-btn:disabled{opacity:.35;cursor:not-allowed}
+.pager-info{flex:1;text-align:center;color:#a5edff}
+.pager-size{padding:3px 4px;background:rgba(4,20,42,.85);border:1px solid rgba(56,189,248,.28);border-radius:4px;color:#c8f6ff;font-size:11px;cursor:pointer;color-scheme:dark}

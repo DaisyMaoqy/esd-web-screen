@@ -3,6 +3,7 @@ import type { ParamGateway } from '../upstream/ParamGateway.js';
 import type { Store } from '../db/store.js';
 import type { EventBus } from './EventBus.js';
 import type { SnapshotStore } from './SnapshotStore.js';
+import type { TrendBuffer } from './TrendBuffer.js';
 import { logger } from '../shared/logger.js';
 import { env } from '../config/env.js';
 import type { AlarmLevel, LevelConfig, PointSnapshot, ScreenSnapshot } from '../shared/types.js';
@@ -29,6 +30,7 @@ export class SnapshotService {
     private readonly snapshots: SnapshotStore,
     private readonly bus: EventBus,
     private readonly params: ParamGateway,
+    private readonly trend: TrendBuffer,
   ) {}
 
   async refresh(): Promise<ScreenSnapshot | null> {
@@ -56,6 +58,9 @@ export class SnapshotService {
         };
       });
       const ts = new Date().toISOString();
+      // 点位详情的实时趋势与统计：仅内存缓存第三方快照，不落库、不形成第二数据源
+      this.trend.append(points, ts);
+      this.trend.prune(points.map(p => p.id));
       await this.applyAlarmLifecycle(points, ts);
       const snapshot: ScreenSnapshot = {
         ts,

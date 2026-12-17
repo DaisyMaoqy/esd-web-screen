@@ -64,6 +64,30 @@ export interface ScreenSnapshot {
 export interface ApiEnvelope<T> { code: number; message: string; data: T; requestId: string }
 export interface ApiError { error: { code: string; message: string; requestId: string; details?: unknown } }
 
+/* ============ 点位详情（实时监测 / 历史回放） ============ */
+export interface TrendPoint {
+  t: string; v: number;
+  temperature: number | null; humidity: number | null; level: AlarmLevel;
+}
+export interface TrendStats {
+  count: number; max: number | null; min: number | null; avg: number | null;
+  maxLevel: AlarmLevel; windowHours: number; since: string | null;
+}
+/** GET /points/:id/detail：趋势来自第三方快照的内存滚动缓存，不落库 */
+export interface PointDetail {
+  point: PointSnapshot; trend: TrendPoint[]; stats: TrendStats;
+  trendSeconds: number; levels: LevelConfig; source: 'upstream-snapshot';
+}
+export interface HistoryRow {
+  t: string; v: number; level: AlarmLevel;
+  temperature: number | null; humidity: number | null;
+}
+/** GET /points/:id/history：唯一数据源是第三方历史接口 */
+export interface PointHistory {
+  pointId: string; rows: HistoryRow[]; total: number; truncated: boolean;
+  from: string; to: string; source: 'upstream' | 'mock';
+}
+
 /** 角色：viewer 只读展示界面；admin 可编辑配置、控制风机、管理用户 */
 export type UserRole = 'admin' | 'viewer';
 export interface PublicUser {

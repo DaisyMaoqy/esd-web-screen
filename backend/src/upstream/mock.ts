@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { defaultUpstreamParams } from '../db/store.js';
-import type { FanStatus, OfflineEvent, PointSnapshot, Reading, RelayConfig, UpstreamParams, UpstreamSnapshot } from '../shared/types.js';
-import type { CommandResult, FanCommand, ParamsWriteResult, RelayProbeResult, UpstreamClient } from './UpstreamClient.js';
+import type { FanStatus, HistoryRow, OfflineEvent, PointSnapshot, Reading, RelayConfig, UpstreamParams, UpstreamSnapshot } from '../shared/types.js';
+import type { CommandResult, FanCommand, HistoryQuery, ParamsWriteResult, RelayProbeResult, UpstreamClient } from './UpstreamClient.js';
 
 /** 无第三方环境时的模拟数据源：6 组点位与原型大屏一致，便于本地开发与 Docker 冒烟 */
 const SEED: Array<{ id: string; area: string; name: string; fieldV: number; fanStatus: FanStatus }> = [
@@ -55,6 +55,30 @@ export class MockUpstreamClient implements UpstreamClient {
       { id: 'O3', area: 'CF', point: 'AK_OUT', status: '离线', time: hhmmss(new Date(Date.now() - 420_000)) },
     ];
     return { points, readings, offlineEvents, overview: { pending: 15, networkStatus: '监测网络运行正常' } };
+  }
+
+  /** 模拟第三方历史库：按时间范围确定性生成采样，便于本地演示历史回放全链路 */
+  async fetchHistory(q: HistoryQuery): Promise<HistoryRow[]> {
+    const seed = this.states.find(s => s.id === q.pointId);
+    if (!seed) return [];
+    const from = new Date(q.from).getTime(), to = new Date(q.to).getTime();
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return [];
+    const stepMs = Math.max(6000, Math.ceil((to - from) / Math.min(q.limit, 600)));
+    const count = Math.min(q.limit, Math.floor((to - from) / stepMs) + 1);
+    const phase = seed.id.charCodeAt(seed.id.length - 1);
+    const rows: HistoryRow[] = [];
+    for (let i = 0; i < count; i++) {
+      const t = to - (count - 1 - i) * stepMs;
+      const v = seed.fieldV + Math.sin(t / 45_000 + phase) * 240 + Math.sin(t / 7000 + phase) * 35;
+      rows.push({
+        t: new Date(t).toISOString(),
+        v: Math.round(v * 10) / 10,
+        level: 0,
+        temperature: Math.round((27.8 + Math.sin(t / 120_000) * 1.2) * 10) / 10,
+        humidity: Math.round((51 + Math.cos(t / 180_000) * 3) * 10) / 10,
+      });
+    }
+    return rows;
   }
 
   async sendCommand(pointId: string, command: FanCommand, _relay: unknown): Promise<CommandResult> {

@@ -13,7 +13,9 @@ Base：`/api/v1`。成功响应 `{ "code":0, "message":"ok", "data":..., "reques
 | GET | `/ready` | 否 | 就绪检查（数据库 + 首帧快照） |
 | GET | `/snapshot` | 否 | 大屏全量快照（点位/概况/双表/图例/播报） |
 | GET | `/points` | 否 | 点位列表 |
-| GET | `/points/:id` | 否 | 单点位详情 |
+| GET | `/points/:id` | 否 | 单点位当前快照 |
+| GET | `/points/:id/detail` | 否 | 点位详情「实时监测」：当前值 + 最近 120 点趋势 + 缓存窗口统计 + 生效阈值 |
+| GET | `/points/:id/history?from=&to=&limit=` | 否 | 点位详情「历史回放」：转发第三方历史接口（ISO 时间，跨度 ≤ 3 年，limit ≤ 5000） |
 | GET | `/overview` | 否 | 实况概况 |
 | GET | `/readings?limit=12` | 否 | 实时点位静电数据（最近 12 条） |
 | GET | `/offline-events?limit=12` | 否 | 实时点位离线消息 |
@@ -114,6 +116,27 @@ Base：`/api/v1`。成功响应 `{ "code":0, "message":"ok", "data":..., "reques
 首次启动由 `ADMIN_USER/ADMIN_PASSWORD` 播种管理员，之后账号一律由 `/users` 维护。
 禁止删除/停用/降级当前登录账号，且系统必须保留至少一名启用管理员。
 
+### 点位详情数据结构
+
+```jsonc
+// GET /points/:id/detail → data（实时监测页签）
+{ "point": { "id":"P01", "code":"SENSOR · FAN 01", "area":"CELL", "name":"IN_CV",
+             "fieldV":-176.2, "level":0, "levelLabel":"无", "fanStatus":"run", "fanLabel":"运行",
+             "online":true, "temperature":28.2, "humidity":52.9, "updatedAt":"..." },
+  "trend": [ { "t":"...", "v":-176.2, "temperature":28.2, "humidity":52.9, "level":0 } ], // 最近 120 点
+  "stats": { "count":14400, "max":362.0, "min":-277.0, "avg":12.4,
+             "maxLevel":2, "windowHours":24, "since":"..." },
+  "trendSeconds":720, "levels": { "level1":200, "level2":600, "level3":1300 },
+  "source":"upstream-snapshot" }
+
+// GET /points/:id/history?from=&to=&limit= → data（历史回放页签）
+{ "pointId":"P01", "rows":[ { "t":"...", "v":823.7, "level":2,
+                              "temperature":27.8, "humidity":51.0 } ],
+  "total":50, "truncated":false, "from":"...", "to":"...", "source":"upstream" }
+```
+
+口径说明：`trend`/`stats` 来自**第三方快照**在进程内的滚动缓存（`TrendBuffer`，默认 14400 点/点位 ≈ 24 小时，不落库、重启重新累计），不是第二个数据源；`history` 的唯一权威源是第三方历史接口，本系统只做字段归一、上限截断与按当前阈值判级（`level` 无需第三方返回）。通道独立阈值优先于全局阈值（`levelsFor(deviceId)`）。
+
 ## 三、采集链路配置（`GET/PUT /links`）
 
 字段与桌面工具 `ESD-CONFIG/screen-config.json` 兼容，默认种子已内置 5 条链路 / 21 个从站通道 / 5 个厂区，现场无需重录。
@@ -182,12 +205,14 @@ Base：`/api/v1`。成功响应 `{ "code":0, "message":"ok", "data":..., "reques
 | 点位快照 | GET | `/monitor/snapshot` | `{points:[{id,code,area,name,fieldV,fanStatus,online,temperature,humidity,updatedAt}], overview:{pending,networkStatus}}` |
 | 实时数据 | GET | `/monitor/readings?limit=12` | `{readings:[{id,area,point,valueV,temperature,humidity,time}]}` 或数组 |
 | 离线消息 | GET | `/monitor/offline?limit=12` | `{offlineEvents:[{id,area,point,status,time}]}` 或数组 |
+| 点位历史回放 | GET | `/monitor/history?pointId=&from=&to=&limit=` | `{rows:[{t,v,temperature,humidity}]}` 或数组；`v` 单位 V（第三方需完成 kV→V 换算，本系统不再乘 1000），`level` 由本服务按当前阈值重算 |
 | 风机控制 | POST | `/fans/{id}/command` | 请求 `{command, relay, coilAction, ts}`，响应 `{accepted, message}` |
 | 测试连接 | POST | `/relay/test` | 请求 `{relay}`，响应 `{reachable, message}`；**只读，禁止下发控制帧** |
 | 工艺参数读取 | GET | `/monitor/params` | `{global:{levels,buzzer}, fans:[FanConfig], links:[AcqLink], areas:[AreaOption], version, updatedAt}` |
 | 工艺参数写回 | PUT | `/monitor/params` | 请求体为同一份参数文档，响应 `{accepted, message}`；管理员编辑配置时调用 |
 
 **工艺参数权威源**：全局阈值、风机控制阈值/继电器、采集链路与点位参数一律通过 `GET/PUT {UPSTREAM_PARAMS_PATH}` 获取/写回，本系统数据库**不存**这些参数（`ParamGateway` 只做短 TTL 读透缓存与异常回退）。第三方仅提供读接口时设 `UPSTREAM_PARAMS_WRITE=readonly`，所有配置编辑返回 403 明确提示；`GET /params/state` 可查来源、`stale`、可写状态与版本。
-字段命名不一致时只改 `backend/src/upstream/http.ts` 的 `normalizePoints` / `normalizeReadings` / `normalizeOffline` / `normalizeParams`（已兼容 `voltage/value/deviceId/fan_state/factory` 等常见别名），业务层无需改动。
+字段命名不一致时只改 `backend/src/upstream/http.ts` 的 `normalizePoints` / `normalizeReadings` / `normalizeOffline` / `normalizeHistory` / `normalizeParams`（已兼容 `voltage/value/deviceId/fan_state/factory/rows/samples/timestamp` 等常见别名），业务层无需改动。
+历史接口不可用时 `GET /points/:id/history` 返回 502 `UPSTREAM_ERROR` 并说明原因；`UPSTREAM_MODE=mock` 由 `MockUpstreamClient.fetchHistory()` 按时间范围确定性生成模拟采样，供本地演示。
 命令体的闭合/断开帧语义集中在 `backend/src/upstream/relayFrame.ts` 的 `coilAction()`。
 `UPSTREAM_MODE=mock` 使用内置 6 组模拟点位（与原型一致），无需第三方环境即可完整演示控制链路；此时「测试连接」只做参数完整性检查，不触碰网络设备。

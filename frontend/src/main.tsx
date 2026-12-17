@@ -8,6 +8,7 @@ import './styles/card.css';
 import './styles/modal.css';
 import './styles/users.css';
 import './styles/links.css';
+import './styles/detail.css';
 import './styles/animation.css';
 
 createRoot(document.getElementById('root')!).render(

@@ -20,7 +20,9 @@
 
 **不保留**本地 JSON 采样库：`ESD-DB/` 按年文件、存储目录选择、容量预估、清空、本地历史回放 —— 这些属于桌面直连硬件与本地落盘，新架构中由第三方接口和数据库承担，重复落盘会造成双写。**桌面采集进程不迁移**，但「串口服务器链路 / 厂区管理」的配置能力按下述方式以元数据形式保留。
 
-**保留并升级**：全局阈值/声音配置、风机阈值与继电器、链路点位参数 → **第三方参数接口**（`GET/PUT /monitor/params`，`ParamGateway` 读透缓存）；报警记录 → `alarm_event` 表（0→≥1 开事件、回 0 关事件）；历史曲线 → 转发第三方接口（预留 `/points/:id/history` 扩展位）。本地库不再保存任何工艺参数。
+**保留并升级**：全局阈值/声音配置、风机阈值与继电器、链路点位参数 → **第三方参数接口**（`GET/PUT /monitor/params`，`ParamGateway` 读透缓存）；报警记录 → `alarm_event` 表（0→≥1 开事件、回 0 关事件）；历史曲线 → `GET /points/:id/history` 转发第三方历史接口（`UPSTREAM_HISTORY_PATH`），实时趋势 → 第三方快照的进程内滚动缓存（`TrendBuffer`，不落库）。本地库不再保存任何工艺参数与采样数据。
+
+**点位详情（新增，参照桌面工具 detail-modal）**：点击任一点位卡片打开详情弹窗，含「⚡ 实时监测 / 📜 历史回放」两个页签。实时页签为半圆渐变仪表+指针、当前静电压与等级、温度/湿度/最后更新/风机状态、设备统计（近 24 小时：采样总数/正峰值/负峰值/平均值/最高等级）与实时静电趋势（最近 120 点、自适应量程、阈值虚线、悬停提示）；历史页签支持起止时间/最近 1 小时查询、趋势图与分页明细表（序号/时间/静电值/等级/温度/湿度）。`viewer` 与匿名也可查看，属展示界面；趋势图用 SVG 自绘，不引入图表库。
 
 **用户权限管理（新增）**：`viewer` 只能看展示界面（匿名同权），`admin` 可编辑配置、控制风机、管理用户。口令 scrypt+随机盐，JWT 带 `role/ver`；服务端每次写请求回查库中 `enabled/role/ver`，停用/降级/改密后旧令牌立即失效。首次启动由 `ADMIN_USER/ADMIN_PASSWORD` 播种管理员，之后在顶栏「👥 用户管理」弹窗中新增/改角色/启停/重置密码/删除。前端按角色隐藏编辑入口，后端 `requireRole('admin')` 强制校验（双保险）。
 
@@ -48,17 +50,18 @@ esd-web-screen/
 │  ├─ api/                     # client.ts(类型化 fetch + 401 刷新重试) / endpoints.ts / stream.ts
 │  ├─ core/                    # format.ts / useSnapshot.ts
 │  ├─ types/domain.ts          # 与后端共享语义的领域类型
-│  ├─ styles/                  # tokens/base/layout/card/modal/links/users/animation（原型视觉基线）
+│  ├─ styles/                  # tokens/base/layout/card/modal/links/users/detail/animation（原型视觉基线）
 │  ├─ assets/fan/              # 三态 GIF
 │  └─ features/                # header / legend / overview / point-cards / fan-control /
-│                              # realtime-table / offline-table / config-modal / link-config / users / alerts
+│                              # realtime-table / offline-table / config-modal / link-config /
+│                              # point-detail(Gauge/TrendChart/PointDetailModal) / users / alerts
 └─ backend/src/
    ├─ config/env.ts            # zod 集中校验，启动快速失败
    ├─ errors/ · middleware/    # 类型化错误、全局处理、requestId、鉴权、边界校验、限流
    ├─ shared/                  # logger(JSON) / response(统一信封) / types / context(依赖注入)
    ├─ db/                      # store 接口 + postgres / memory 实现 + 幂等迁移 SQL(001/002/003)
    ├─ upstream/                # 第三方接口适配器（http / mock）+ 字段归一化 + ParamGateway + relayFrame + poller
-   ├─ realtime/                # EventBus(SSE) / SnapshotStore 内存快照 / SnapshotService 业务编排
+   ├─ realtime/                # EventBus(SSE) / SnapshotStore 内存快照 / TrendBuffer 趋势缓存 / SnapshotService 业务编排
    ├─ modules/                 # auth / users / points / fans / links / config / events / stream / health
    └─ app.ts · index.ts        # 装配 / 启动 / 优雅停机
 ```
@@ -96,3 +99,4 @@ curl http://127.0.0.1:8080/api/v1/ready
 6. 第三方点位 `id` 是否直接采用 `deviceId`（如 `ESD-01`）——独立阈值按此对齐；若字段名不同，只改 `upstream/http.ts` 的 `normalizePoints`。
 7. 第三方参数接口是否提供 **PUT 写回**（仅读时设 `UPSTREAM_PARAMS_WRITE=readonly`，编辑返回明确提示），以及是否有**版本历史接口**（当前「恢复上一版」由网关在进程内存留上一版并写回）。
 8. 第三方参数接口是否需要鉴权以外的额外请求头/签名（当前统一 `Bearer <UPSTREAM_TOKEN>`）。
+9. **历史回放接口** `GET {UPSTREAM_HISTORY_PATH}?pointId=&from=&to=&limit=` 的路径、字段名与单位（约定 `v` 为 V，等级由本系统按当前阈值重算；别名只需改 `normalizeHistory`），以及查询跨度/单次条数上限（当前 ≤ 3 年、≤ `HISTORY_MAX_ROWS`=5000）。

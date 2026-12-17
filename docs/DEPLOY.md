@@ -18,7 +18,10 @@ cp .env.example .env
 #    CORS_ORIGIN          = https://<对外域名>
 #    UPSTREAM_MODE        = http
 #    UPSTREAM_BASE_URL / UPSTREAM_TOKEN / UPSTREAM_*_PATH
+#    UPSTREAM_HISTORY_PATH     （点位详情「历史回放」接口，默认 /monitor/history）
 #    UPSTREAM_PARAMS_PATH / UPSTREAM_PARAMS_WRITE / UPSTREAM_PARAMS_TTL_MS
+#    TREND_BUFFER_SIZE / HISTORY_MAX_ROWS
+#        （实时趋势内存缓存容量与单次历史条数上限；趋势缓存不落库，重启重新累计）
 #        （参数接口只提供读时设 UPSTREAM_PARAMS_WRITE=readonly；管理员编辑会返回明确提示）
 #    DB_DRIVER            = postgres
 #    DATABASE_URL         = postgresql://user:pass@host:5432/dbname
@@ -78,6 +81,8 @@ docker compose up -d --build         # 升级：重构建镜像，配置/审计/
 | 编辑提示 502 | 第三方参数接口不可用；`stale=true` 时网关拒绝基于缓存的写入，避免覆盖第三方配置 |
 | 控制 502 | 第三方控制接口不可达或拒绝，看后端日志 `upstream_command_*` |
 | 配置/审计重启后丢失 | `DB_DRIVER=memory` 时数据落 `esd-data` 卷；生产应设 `DB_DRIVER=postgres` |
+| 点位详情趋势为空 / 统计从 0 开始 | 趋势来自进程内缓存，服务重启后重新累计；等待若干轮轮询（`UPSTREAM_POLL_INTERVAL_MS`）即有曲线 |
+| 历史回放提示 502 | 第三方历史接口不可达；核对 `UPSTREAM_HISTORY_PATH` 与 `pointId/from/to/limit` 契约，字段别名改 `normalizeHistory` |
 | CORS 报错 | `CORS_ORIGIN` 必须与实际访问来源完全一致（含协议与端口） |
 
 ## 六、安全提示

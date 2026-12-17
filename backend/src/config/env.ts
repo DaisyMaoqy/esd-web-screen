@@ -22,12 +22,18 @@ const schema = z.object({
   UPSTREAM_SNAPSHOT_PATH: z.string().default('/monitor/snapshot'),
   UPSTREAM_READINGS_PATH: z.string().default('/monitor/readings'),
   UPSTREAM_OFFLINE_PATH: z.string().default('/monitor/offline'),
+  /** 点位历史回放：GET 带 pointId/from/to/limit，返回采样数组 */
+  UPSTREAM_HISTORY_PATH: z.string().default('/monitor/history'),
   /** 工艺参数权威源：全局阈值 / 风机阈值与继电器 / 采集链路与点位 */
   UPSTREAM_PARAMS_PATH: z.string().default('/monitor/params'),
   /** readonly = 第三方仅提供读接口，所有配置编辑返回 403 明确提示 */
   UPSTREAM_PARAMS_WRITE: z.enum(['enabled', 'readonly']).default('enabled'),
   /** 参数读透缓存 TTL（ms），避免每轮轮询都打第三方 */
   UPSTREAM_PARAMS_TTL_MS: z.coerce.number().int().min(500).default(10000),
+  /** 点位详情趋势缓冲容量（点/点位），默认 14400 ≈ 6s 轮询 × 24 小时；纯内存不落库 */
+  TREND_BUFFER_SIZE: z.coerce.number().int().min(60).max(100_000).default(14_400),
+  /** 单次历史查询最多返回条数，与桌面工具口径一致 */
+  HISTORY_MAX_ROWS: z.coerce.number().int().min(100).max(20_000).default(5000),
 
   DB_DRIVER: z.enum(['postgres', 'memory']).default('memory'),
   DATABASE_URL: z.string().optional(),

@@ -10,6 +10,7 @@ import { ensureSeedAdmin } from './modules/auth/bootstrap.js';
 import { EventBus } from './realtime/EventBus.js';
 import { SnapshotStore } from './realtime/SnapshotStore.js';
 import { SnapshotService } from './realtime/SnapshotService.js';
+import { TrendBuffer } from './realtime/TrendBuffer.js';
 import { RefreshTokenService } from './middleware/auth.js';
 import { FanService } from './modules/fans/fans.service.js';
 import { createApp } from './app.js';
@@ -23,11 +24,12 @@ async function main(): Promise<void> {
   const params = new ParamGateway(upstream);
   const bus = new EventBus();
   const snapshots = new SnapshotStore();
-  const snapshotService = new SnapshotService(upstream, store, snapshots, bus, params);
+  const trend = new TrendBuffer(env.TREND_BUFFER_SIZE);
+  const snapshotService = new SnapshotService(upstream, store, snapshots, bus, params, trend);
   const refreshTokens = new RefreshTokenService(store);
 
   const ctx = {} as AppContext;
-  Object.assign(ctx, { store, upstream, params, bus, snapshots, snapshotService, refreshTokens });
+  Object.assign(ctx, { store, upstream, params, bus, snapshots, snapshotService, refreshTokens, trend });
   ctx.fanService = new FanService(ctx);
 
   const app = createApp(ctx);

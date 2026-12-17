@@ -1,0 +1,193 @@
+import { useEffect, useState } from 'react';
+import { api, friendlyError } from '../../api/client.js';
+import type { PointDetail, PointHistory, ScreenSnapshot } from '../../types/domain.js';
+import { Gauge } from './Gauge.js';
+import { TrendChart, GAUGE_LEVEL_COLOR } from './TrendChart.js';
+
+interface Props {
+  pointId: string | null;
+  snapshot: ScreenSnapshot | null;
+  onClose: () => void;
+  onNotify: (msg: string | null) => void;
+}
+
+type Tab = 'realtime' | 'history';
+const LVN = ['正常', '一级', '二级', '三级'];
+const fmtV = (v: number | null): string => v == null ? '--' : `${v > 0 ? '+' : ''}${Math.round(v).toLocaleString('en-US')} V`;
+const fmtClock = (t: string | null | undefined): string => {
+  if (!t) return '--';
+  const d = new Date(t);
+  return Number.isNaN(d.getTime()) ? '--' : d.toLocaleTimeString('zh-CN', { hour12: false });
+};
+const localInput = (d: Date): string => {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+const isoOf = (s: string): string => {
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+};
+
+/** 点位详情弹窗：参照 esd-screen-monitor 的实时监测 / 历史回放双页签 */
+export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props) {
+  const [tab, setTab] = useState<Tab>('realtime');
+  const [detail, setDetail] = useState<PointDetail | null>(null);
+  const [hist, setHist] = useState<PointHistory | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [histError, setHistError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [from, setFrom] = useState(() => localInput(new Date(Date.now() - 3_600_000)));
+  const [to, setTo] = useState(() => localInput(new Date()));
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+
+  const refreshSeconds = snapshot?.overview.refreshSeconds ?? 6;
+  const point = snapshot?.points.find(p => p.id === pointId) ?? detail?.point ?? null;
+
+  useEffect(() => {
+    if (!pointId) return;
+    setTab('realtime'); setDetail(null); setHist(null); setError(null); setHistError(null); setPage(1);
+    let alive = true;
+    const load = () => api.getPointDetail(pointId)
+      .then(d => { if (alive) { setDetail(d); setError(null); } })
+      .catch(e => { if (alive) setError(friendlyError(e)); });
+    void load();
+    const timer = window.setInterval(load, Math.max(3000, refreshSeconds * 1000));
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [pointId, refreshSeconds]);
+
+  useEffect(() => {
+    if (!pointId) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pointId, onClose]);
+
+  if (!pointId) return null;
+
+  const queryHistory = async (f = from, t = to) => {
+    const fi = isoOf(f), ti = isoOf(t);
+    if (!fi || !ti || fi >= ti) { setHistError('请选择有效的开始与结束时间（开始须早于结束）'); return; }
+    setLoading(true); setHistError(null); setPage(1);
+    try {
+      const h = await api.getPointHistory(pointId, fi, ti);
+      setHist(h);
+      if (!h.rows.length) setHistError('该时间范围内暂无历史采样数据');
+      else if (h.truncated) onNotify('历史数据已达单次返回上限，请缩小时间范围分段查询');
+    } catch (e) { setHistError(friendlyError(e)); setHist(null); }
+    finally { setLoading(false); }
+  };
+
+  const rows = hist?.rows ?? [];
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const cur = Math.min(page, pages);
+  const shown = rows.slice((cur - 1) * pageSize, cur * pageSize);
+  const offline = !point?.online;
+  const value = offline ? null : (point?.fieldV ?? detail?.point.fieldV ?? null);
+  const level = point?.level ?? detail?.point.level ?? 0;
+  const color = offline ? '#94a3b8' : GAUGE_LEVEL_COLOR[level];
+  const stats = detail?.stats;
+
+  return (
+    <div className="modal-mask" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal detail-modal" role="dialog" aria-label="点位详情">
+        <div className="modal-head">
+          <div>
+            <div className="modal-title">点位详情 · {point?.name ?? pointId}</div>
+            <div className="modal-sub">{pointId} · {point?.code ?? '--'} · {point?.area ?? '--'}</div>
+          </div>
+          <button className="modal-close" onClick={onClose} aria-label="关闭">✕</button>
+        </div>
+        <div className="detail-tabs">
+          <button className={`detail-tab ${tab === 'realtime' ? 'on' : ''}`} onClick={() => setTab('realtime')}>⚡ 实时监测</button>
+          <button className={`detail-tab ${tab === 'history' ? 'on' : ''}`} onClick={() => setTab('history')}>📜 历史回放</button>
+          <span className="detail-src">实时数据来源：第三方快照接口 · 历史数据来源：第三方历史接口</span>
+        </div>
+        <div className="modal-body detail-body">
+          {error && <div className="detail-error">{error}</div>}
+          {tab === 'realtime' ? <>
+            <div className="gauge-panel">
+              <div className="gauge-wrap"><Gauge value={value} level={level} /></div>
+              <div className="gauge-reading">
+                <div className="gauge-num"><b style={{ color }}>{value == null ? '--' : `${value > 0 ? '+' : ''}${value.toFixed(1)}`}</b><span>V</span></div>
+                <div className="gauge-level" style={{ color }}>{offline ? '离线' : LVN[level] + (level ? '报警' : '')}</div>
+              </div>
+              <div className="gauge-minis">
+                <div className="mini-row">
+                  <div className="mini-stat"><b>{point?.temperature ?? detail?.point.temperature ?? '--'}</b><span>温度 ℃</span></div>
+                  <div className="mini-stat"><b>{point?.humidity ?? detail?.point.humidity ?? '--'}</b><span>湿度 %</span></div>
+                </div>
+                <div className="mini-row">
+                  <div className="mini-stat"><b>{fmtClock(point?.updatedAt ?? detail?.point.updatedAt)}</b><span>最后更新</span></div>
+                  <div className="mini-stat"><b style={{ color: point?.fanStatus === 'fault' ? '#ff6273' : undefined }}>{point?.fanLabel ?? '--'}</b><span>风机状态</span></div>
+                </div>
+              </div>
+              <div className="storage-info">
+                <h4>设备统计（近 {stats?.windowHours ?? 24} 小时）</h4>
+                <table><tbody>
+                  <tr><td>采样总数</td><td>{stats?.count ?? '--'}</td></tr>
+                  <tr><td>正峰值</td><td>{fmtV(stats?.max ?? null)}</td></tr>
+                  <tr><td>负峰值</td><td>{fmtV(stats?.min ?? null)}</td></tr>
+                  <tr><td>平均值</td><td>{fmtV(stats?.avg ?? null)}</td></tr>
+                  <tr><td>最高等级</td><td>{stats ? LVN[stats.maxLevel] : '--'}</td></tr>
+                </tbody></table>
+                <small>服务运行期内存统计，重启后重新累计</small>
+              </div>
+            </div>
+            <div className="chart-panel">
+              <div className="chart-title">
+                <span>实时静电趋势</span>
+                <span>最近 {detail?.trendSeconds ?? 120} 秒 · V · 自适应量程</span>
+              </div>
+              <TrendChart points={detail?.trend ?? []} levels={detail?.levels ?? null} />
+            </div>
+          </> : <>
+            <div className="history-controls">
+              <label>开始时间</label><input type="datetime-local" value={from} onChange={e => setFrom(e.target.value)} />
+              <label>结束时间</label><input type="datetime-local" value={to} onChange={e => setTo(e.target.value)} />
+              <button className="btn primary" disabled={loading} onClick={() => void queryHistory()}>{loading ? '查询中…' : '🔍 查询'}</button>
+              <button className="btn" onClick={() => {
+                const t = localInput(new Date()), f = localInput(new Date(Date.now() - 3_600_000));
+                setFrom(f); setTo(t); void queryHistory(f, t);
+              }}>最近 1 小时</button>
+            </div>
+            <div className="history-range-info">支持查询近三年数据；单次最多返回 5000 条，超出时仅显示最新部分，请缩小时间范围分段查询{hist?.source === 'mock' ? ' · 当前为模拟数据源' : ''}</div>
+            {histError && <div className="detail-error">{histError}</div>}
+            <div className="chart-panel hist-chart">
+              <div className="chart-title"><span>历史静电趋势</span><span>{hist ? `共 ${hist.total} 条 · V · 自适应量程` : '选择时间后加载'}</span></div>
+              <TrendChart points={rows} levels={detail?.levels ?? null} />
+            </div>
+            <div className="hist-col">
+              <div className="table-scroll">
+                <table className="history-table">
+                  <thead><tr><th>序号</th><th>时间</th><th>静电值(V)</th><th>等级</th><th>温度</th><th>湿度</th></tr></thead>
+                  <tbody>
+                    {shown.map((r, i) => (
+                      <tr key={`${r.t}-${i}`}>
+                        <td>{(cur - 1) * pageSize + i + 1}</td>
+                        <td>{r.t.replace('T', ' ').slice(0, 19)}</td>
+                        <td style={{ color: GAUGE_LEVEL_COLOR[r.level] }}>{r.v > 0 ? '+' : ''}{r.v.toFixed(1)}</td>
+                        <td>{LVN[r.level]}</td>
+                        <td>{r.temperature == null ? '--' : `${r.temperature.toFixed(1)}℃`}</td>
+                        <td>{r.humidity == null ? '--' : `${r.humidity.toFixed(1)}%`}</td>
+                      </tr>
+                    ))}
+                    {!shown.length && <tr><td colSpan={6} className="hist-empty">暂无历史采样数据</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+              <div className="history-pager">
+                <button className="pager-btn" disabled={cur <= 1} onClick={() => setPage(cur - 1)}>上一页</button>
+                <span className="pager-info">共 {rows.length} 条 · 第 {cur}/{pages} 页</span>
+                <button className="pager-btn" disabled={cur >= pages} onClick={() => setPage(cur + 1)}>下一页</button>
+                <select className="pager-size" value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }}>
+                  <option value={20}>20条/页</option><option value={50}>50条/页</option><option value={100}>100条/页</option>
+                </select>
+              </div>
+            </div>
+          </>}
+        </div>
+      </div>
+    </div>
+  );
+}
