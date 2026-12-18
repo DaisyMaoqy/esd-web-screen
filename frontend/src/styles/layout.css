@@ -28,7 +28,7 @@
 .side-foot b{color:var(--cyan);font-weight:400}
 
 /* 六组卡片网格 */
-.cards{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,minmax(0,1fr));gap:10px;min-height:0;overflow-y:auto}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,minmax(min-content,1fr));grid-auto-rows:minmax(min-content,1fr);align-content:start;gap:10px;min-height:0;overflow-y:auto}
 
 /* 底部表格 */
 /* 容器尺寸路线（无断点）：33% 比例在 1280×800 只有 260px，12 行会被 overflow:hidden 静默裁掉 28px；
