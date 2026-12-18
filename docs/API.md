@@ -151,7 +151,7 @@ Base：`/api/v1`。成功响应 `{ "code":0, "message":"ok", "data":..., "reques
 
 ## 三、采集链路配置（`GET/PUT /links`）
 
-字段与桌面工具 `ESD-CONFIG/screen-config.json` 兼容，默认种子已内置 5 条链路 / 21 个从站通道 / 5 个厂区，现场无需重录。
+字段与桌面工具 `ESD-CONFIG/screen-config.json` 兼容。默认种子已收敛为**单链路 L1 / 6 个从站通道 / 5 个厂区**，通道 `deviceId` 与大屏展示的点位 id（`P01..P06`）一致，使「链路配置」弹窗与大屏所见对齐；现场接入真实串口服务器时在此补充链路。
 
 ```jsonc
 // PUT /links 请求体（配置弹窗「保存设置」整份提交）
