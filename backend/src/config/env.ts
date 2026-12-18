@@ -9,6 +9,8 @@ const schema = z.object({
 
   ADMIN_USER: z.string().min(1).default('admin'),
   ADMIN_PASSWORD: z.string().min(8, 'ADMIN_PASSWORD 至少 8 位'),
+  VIEWER_USER: z.string().min(1).default('viewer'),
+  VIEWER_PASSWORD: z.string().min(8, 'VIEWER_PASSWORD 至少 8 位').default('View@Screen2026'),
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET 至少 32 位'),
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET 至少 32 位'),
 

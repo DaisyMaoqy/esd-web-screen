@@ -6,7 +6,7 @@ import { createStore } from './db/index.js';
 import { createUpstreamClient } from './upstream/index.js';
 import { Poller } from './upstream/poller.js';
 import { ParamGateway } from './upstream/ParamGateway.js';
-import { ensureSeedAdmin } from './modules/auth/bootstrap.js';
+import { ensureSeedUsers } from './modules/auth/bootstrap.js';
 import { EventBus } from './realtime/EventBus.js';
 import { SnapshotStore } from './realtime/SnapshotStore.js';
 import { SnapshotService } from './realtime/SnapshotService.js';
@@ -18,7 +18,7 @@ import { createApp } from './app.js';
 async function main(): Promise<void> {
   const store = createStore();
   await store.init();
-  await ensureSeedAdmin(store);
+  await ensureSeedUsers(store);
 
   const upstream = createUpstreamClient();
   const params = new ParamGateway(upstream);
