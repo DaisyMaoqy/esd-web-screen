@@ -28,7 +28,10 @@
 .side-foot b{color:var(--cyan);font-weight:400}
 
 /* 六组卡片网格 */
-.cards{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,minmax(min-content,1fr));grid-auto-rows:minmax(min-content,1fr);align-content:start;gap:10px;min-height:0;overflow-y:auto}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,minmax(min-content,1fr));grid-auto-rows:minmax(min-content,1fr);align-content:start;gap:10px;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line-bright) transparent;overscroll-behavior:contain}
+.cards::-webkit-scrollbar{width:5px}
+.cards::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--line-bright),var(--scroll-end));border-radius:var(--r-sm)}
+.cards::-webkit-scrollbar-track{background:transparent}
 
 /* 底部表格 */
 /* 容器尺寸路线（无断点）：33% 比例在 1280×800 只有 260px，12 行会被 overflow:hidden 静默裁掉 28px；
