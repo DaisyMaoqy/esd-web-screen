@@ -1,18 +1,65 @@
 :root{
+  /* 底色 / 面板 */
   --bg:#04101f;
   --panel:rgba(7,28,54,.78);
-  --panel-deep:rgba(4,18,38,.92);
+  --panel-deep:rgba(4,18,38,.99);   /* 启用：.modal 渐变末端 */
+  --panel-solid:#061a30;            /* 不透明面板：吸顶操作栏专用 */
+  /* 描边（按透明度分层，替换散落的 rgba） */
   --line:rgba(47,168,255,.45);
+  --line-rgb:56,189,248;
+  --line-legacy:47,168,255;
+  --line-1:rgba(var(--line-rgb),.15);
+  --line-2:rgba(var(--line-rgb),.35);
+  --line-3:rgba(var(--line-rgb),.55);
   --line-bright:#39a9ff;
   --cyan:#8fe6ff;
+  /* 文本层级 */
+  --text-strong:#eaf8ff;
   --text:#cfe8ff;
+  --text-dim:#8fb6d8;
+  --text-faint:#6f96bd;
+  --text-label:#7fa8d4;
+  --text-soft:#bcd9f2;
+  --text-accent:#a5edff;
+  --text-bright:#c8f6ff;
   --muted:#6f9dc4;
   --white:#eaf8ff;
+  /* 等级语义色：与 TrendChart.tsx LV_COLOR / Gauge.tsx 渐变逐字一致 */
+  --lv-0:#00d9ff;--lv-0-rgb:0,217,255;
+  --lv-1:#ffd23f;--lv-1-rgb:255,210,63;
+  --lv-2:#ff9f40;--lv-2-rgb:255,159,64;
+  --lv-3:#ff6273;--lv-3-rgb:255,98,115;
+  --ok:#63d8b0;--ok-rgb:99,216,176;
+  --off:#94a3b8;--off-rgb:148,163,184;
+  --warn:#ff9a6a;
+  /* 装饰主色（不参与等级语义，保持原色调） */
   --blue:#35b6ff;
   --yellow:#ffc541;
   --orange:#ff8a2b;
   --red:#ff4a55;
   --green:#63d8b0;
+  /* 字阶（9 级）/ 行高 */
+  --fs-micro:10px;
+  --fs-xs:11px;
+  --fs-sm:12px;
+  --fs-md:13px;
+  --fs-lg:15px;
+  --fs-display:clamp(17px,1.5vw,26px);
+  --fs-num:clamp(16px,1.45vw,26px);
+  --fs-value:clamp(13px,1.15vw,21px);
+  --fs-hero:34px;
+  --lh-tight:1.05;
+  --lh-base:1.5;
+  --lh-loose:1.6;
+  /* 间距 / 圆角 / 光效 */
+  --sp-1:4px;--sp-2:6px;--sp-3:10px;--sp-4:12px;--sp-5:16px;--sp-6:20px;
+  --r-sm:4px;--r-md:6px;--r-lg:10px;--r-pill:10px;
+  --glow-1:0 0 0 2px rgba(var(--line-rgb),.4),0 0 8px rgba(var(--line-rgb),.5);
+  --glow-2:0 0 12px rgba(90,200,255,.6);
+  --glow-3:0 0 20px rgba(20,110,190,.45);
+  /* 输入族统一底色 / 占位符 / 滚动条末端色 */
+  --input-bg:rgba(0,30,60,.7);
+  --scroll-end:#1e6fb5;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden}
@@ -25,3 +72,6 @@ body{
 }
 #root{width:100vw;height:100vh}
 button,input,select{font-family:inherit}
+/* 输入族统一占位符与复选框强调色（无类名新增，不影响既有选择器） */
+input::placeholder{color:var(--text-faint);opacity:1}
+input[type=checkbox]{accent-color:var(--line-bright)}
