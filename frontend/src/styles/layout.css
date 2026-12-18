@@ -34,9 +34,10 @@
 .cards::-webkit-scrollbar-track{background:transparent}
 
 /* 底部表格 */
-/* 容器尺寸路线（无断点）：33% 比例在 1280×800 只有 260px，12 行会被 overflow:hidden 静默裁掉 28px；
-   用 max(33%,290px) 给自适应下限，1920/1440 仍由 33% 决定、不额外占用卡片区 */
-.bottom{height:max(33%,290px);flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}
+/* 按需求在原 max(33%,290px) 基础上高度再减三分之一 → 22%/193px，两表宽度比改 6:4。
+   代价：原「12 行不被裁」口径不再成立（1080p 约容 7 行）；当前数据为 6 行仍有余量，
+   若接入更多在线点位，需恢复比例或改为表内滚动 */
+.bottom{height:max(22%,193px);flex:none;display:grid;grid-template-columns:6fr 4fr;gap:10px;min-height:0}
 .tbl-panel{display:flex;flex-direction:column;min-height:0}
 /* ⑦ 报备：行高上限 27→24（本轮保持不动）；本轮再把上下内边距 2/4→0 让出 6px，行高与 overflow:hidden 不变 */
 .tbl-wrap{flex:1;min-height:0;overflow:hidden;padding:0 12px}
