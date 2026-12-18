@@ -1,26 +1,28 @@
 /* 用户权限管理弹窗（沿用 modal.css 通用骨架） */
 .users-modal{width:920px;max-width:94vw;max-height:86vh}
-.role-chip{font-size:11px;color:var(--muted);border:1px solid rgba(47,168,255,.35);border-radius:10px;padding:2px 8px}
-.us-hint{font-size:11px;color:#8fe6ff;background:rgba(8,40,76,.6);border:1px solid rgba(56,189,248,.25);border-radius:4px;padding:8px 10px;margin-bottom:12px}
-.us-table{width:100%;border-collapse:collapse;font-size:12px;color:#cfe8ff}
-.us-table th,.us-table td{padding:8px 10px;text-align:left;border-bottom:1px solid rgba(47,168,255,.18)}
-.us-table th{color:#8fe6ff;font-weight:600;background:rgba(12,52,92,.5)}
+.role-chip{font-size:var(--fs-xs);color:var(--muted);border:1px solid rgba(var(--line-legacy),.35);border-radius:var(--r-pill);padding:2px 8px}
+.us-hint{font-size:var(--fs-xs);color:var(--cyan);background:rgba(8,40,76,.6);border:1px solid rgba(var(--line-rgb),.25);border-radius:var(--r-sm);padding:8px 10px;margin-bottom:12px}
+.us-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm);color:var(--text)}
+.us-table th,.us-table td{padding:8px 10px;text-align:left;border-bottom:1px solid rgba(var(--line-legacy),.18)}
+.us-table th{color:var(--cyan);font-weight:600;background:rgba(12,52,92,.5)}
 .us-table tr.us-disabled td{opacity:.55}
 .us-table select,.us-add-row input,.us-add-row select,.us-inline input{
-  background:rgba(0,30,60,.75);border:1px solid rgba(56,189,248,.35);border-radius:4px;
-  color:#eaf8ff;font-size:12px;padding:5px 8px;
+  background:var(--input-bg);border:1px solid var(--line-2);border-radius:var(--r-sm);
+  color:var(--text-strong);font-size:var(--fs-sm);padding:5px 8px;
 }
-.us-table select:focus,.us-add-row input:focus,.us-inline input:focus{outline:none;border-color:#39a9ff}
-.us-chip{font-size:11px;padding:2px 8px;border-radius:10px}
-.us-chip.on{color:#63d8b0;border:1px solid rgba(99,216,176,.5)}
-.us-chip.off{color:var(--red);border:1px solid rgba(255,74,85,.5)}
+/* ⑫ 统一输入焦点：保留 outline:none 的同时补等价可见焦点环 */
+.us-table select:focus,.us-add-row input:focus,.us-add-row select:focus,.us-inline input:focus{outline:none;border-color:var(--line-bright);box-shadow:var(--glow-1)}
+.us-chip{font-size:var(--fs-xs);padding:2px 8px;border-radius:var(--r-pill)}
+.us-chip.on{color:var(--ok);border:1px solid rgba(var(--ok-rgb),.5)}
+/* ⑨ 停用态不是报警等级，用 --off 中性色而非 --red */
+.us-chip.off{color:var(--off);border:1px solid rgba(var(--off-rgb),.5)}
 .us-row-actions{display:flex;gap:6px}
-.us-row-actions .btn{padding:4px 10px;font-size:11px}
-.us-inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:#bcd9f2;
-  background:rgba(8,28,56,.6);border:1px solid rgba(56,189,248,.2);border-radius:4px;padding:10px;margin-top:10px}
+.us-row-actions .btn{padding:var(--sp-1) var(--sp-3);font-size:var(--fs-sm)}
+.us-inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:var(--fs-xs);color:var(--text-soft);
+  background:rgba(8,28,56,.6);border:1px solid rgba(var(--line-rgb),.2);border-radius:var(--r-sm);padding:10px;margin-top:10px}
 .us-inline.warn{border-color:rgba(255,74,85,.45);color:#ffc9cd}
 .us-inline input{min-width:180px}
-.us-add{margin-top:16px;border-top:1px solid rgba(47,168,255,.2);padding-top:12px}
+.us-add{margin-top:16px;border-top:1px solid rgba(var(--line-legacy),.2);padding-top:12px}
 .us-add-row{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
 .us-add-row input{flex:1;min-width:160px}
-.fc-readonly{font-size:11px;color:var(--muted);border:1px dashed rgba(47,168,255,.3);border-radius:4px;padding:3px 10px}
+.fc-readonly{font-size:var(--fs-xs);color:var(--muted);border:1px dashed rgba(var(--line-legacy),.3);border-radius:var(--r-sm);padding:3px 10px}
