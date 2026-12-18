@@ -24,7 +24,7 @@
 
 **点位详情（新增，参照桌面工具 detail-modal）**：点击任一点位卡片打开详情弹窗，含「⚡ 实时监测 / 📜 历史回放」两个页签。实时页签为半圆渐变仪表+指针、当前静电压与等级、温度/湿度/最后更新/风机状态、设备统计（近 24 小时：采样总数/正峰值/负峰值/平均值/最高等级）与实时静电趋势（最近 120 点、自适应量程、阈值虚线、悬停提示）；历史页签支持起止时间/最近 1 小时查询、趋势图与分页明细表（序号/时间/静电值/等级/温度/湿度）。`viewer` 与匿名也可查看，属展示界面；趋势图用 SVG 自绘，不引入图表库。
 
-**用户权限管理（新增）**：`viewer` 只能看展示界面（匿名同权），`admin` 可编辑配置、控制风机、管理用户。口令 scrypt+随机盐，JWT 带 `role/ver`；服务端每次写请求回查库中 `enabled/role/ver`，停用/降级/改密后旧令牌立即失效。首次启动由 `ADMIN_USER/ADMIN_PASSWORD` 播种管理员，之后在顶栏「👥 用户管理」弹窗中新增/改角色/启停/重置密码/删除。前端按角色隐藏编辑入口，后端 `requireRole('admin')` 强制校验（双保险）。
+**用户权限管理（新增）**：`viewer` 只能看展示界面（匿名同权），`admin` 可编辑配置、控制风机、管理用户。口令 scrypt+随机盐，JWT 带 `role/ver`；服务端每次写请求回查库中 `enabled/role/ver`，停用/降级/改密后旧令牌立即失效。首次启动由 `ADMIN_USER/ADMIN_PASSWORD` 与 `VIEWER_USER/VIEWER_PASSWORD` **按角色分别播种**管理员和只读账号（某角色已存在则跳过，老库升级后会自动补种缺失的 viewer；viewer 有内置默认口令，生产请显式覆盖），之后在顶栏「👥 用户管理」弹窗中新增/改角色/启停/重置密码/删除。前端按角色隐藏编辑入口，后端 `requireRole('admin')` 强制校验（双保险）。
 
 **配置弹窗新增**「点位风机配置 → 继电器设置」，字段对齐已连通的串口服务器实物：`enabled`（启用真实继电器，关闭则模拟模式只记录不驱动）、`host`（串口服务器 IP，如 SLK-S508R）、`port`（开关量 IO 端口，默认 3022）、`slaveId`（Modbus 从站，默认 1）、`doChannel`（DO 路号 1~4）、`reverseDirection`（反转开关方向，常闭触点时勾选）。另有「🔌 测试连接」只读探测；保存后立即生效、无需重启，切换前会先安全停机；同串口服务器下 DO 路号不可重复。默认 `autoMode=false` 且 `relay.enabled=false`，避免误动作；开启自动联动后 60s 节流。
 
@@ -47,7 +47,9 @@ esd-web-screen/
 ├─ docs/
 │  ├─ ARCHITECTURE.md          # 整体规划与架构决策
 │  ├─ API.md                   # REST 规范 / 错误结构 / SSE / 第三方接口契约
-│  └─ DEPLOY.md                # 第三方部署与运维手册
+│  ├─ DEPLOY.md                # 第三方部署与运维手册
+│  ├─ DEV-LOCAL.md             # 开发机环境准备（Docker Desktop）/ 本地运行 / 打包构建
+│  └─ JWT-KEY-SETUP.md         # JWT 密钥生成与配置
 ├─ frontend/src/
 │  ├─ api/                     # client.ts(类型化 fetch + 401 刷新重试) / endpoints.ts / stream.ts
 │  ├─ core/                    # format.ts / useSnapshot.ts
@@ -82,6 +84,8 @@ cd backend  && npm run build
 cd frontend && npm run build
 ```
 
+Windows 开发机的 Docker Desktop 安装、环境变量最小集、`npm.ps1` 执行策略等细节见 `docs/DEV-LOCAL.md`。
+
 ## 五、Docker 交付（第三方部署）
 
 ```bash
@@ -89,7 +93,7 @@ cp .env.example .env      # 填第三方接口地址/令牌、数据库地址、
 docker compose up -d --build
 curl http://127.0.0.1:8080/api/v1/ready
 ```
-详见 `docs/DEPLOY.md`。
+详见 `docs/DEPLOY.md`。本机镜像构建命令与离线镜像包（`docker save` / `docker load`，适合内网隔离环境）见 `docs/DEV-LOCAL.md`。
 
 ## 六、待第三方确认（不影响当前开发，切换只改配置/适配器）
 

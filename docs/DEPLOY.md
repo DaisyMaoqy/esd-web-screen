@@ -2,7 +2,7 @@
 
 ## 一、前置条件
 
-- 部署机安装 Docker 与 Docker Compose v2（本次开发环境未安装 Docker，镜像需在第三方构建）。
+- 部署机安装 Docker 与 Docker Compose v2。开发机环境准备、本机镜像构建与离线镜像包交付见 `docs/DEV-LOCAL.md`。
 - 已获得：第三方数据/参数接口地址与令牌、第三方数据库地址、对外域名、管理员初始口令与两个随机 JWT 密钥。
 
 ## 二、部署步骤
@@ -15,6 +15,8 @@ cp .env.example .env
 # 3. 编辑 .env，至少修改：
 #    ADMIN_USER / ADMIN_PASSWORD / JWT_ACCESS_SECRET / JWT_REFRESH_SECRET
 #                                        （首次启动播种管理员，生产用 32 位以上随机串）
+#    VIEWER_USER / VIEWER_PASSWORD
+#                                        （首次启动播种只读账号；不配置则用内置默认口令，生产必须显式覆盖）
 #    CORS_ORIGIN          = https://<对外域名>
 #    UPSTREAM_MODE        = http
 #    UPSTREAM_BASE_URL / UPSTREAM_TOKEN / UPSTREAM_*_PATH
@@ -38,10 +40,30 @@ curl http://127.0.0.1:8080/api/v1/params/state   # 参数来源/版本/可写状
 ```
 
 启动时按顺序执行幂等迁移 `001_init` / `002_acq_links` / `003_users`，无需手工建表。
-`003_users` 建 `app_user`（用户/角色/口令哈希），首次启动由 `ADMIN_USER/ADMIN_PASSWORD` 播种管理员；之后账号在「👥 用户管理」维护。
+`003_users` 建 `app_user`（用户/角色/口令哈希），首次启动由 `ADMIN_USER/ADMIN_PASSWORD` 与 `VIEWER_USER/VIEWER_PASSWORD` 按角色分别播种管理员与只读账号（某角色已存在则跳过，老库升级后自动补种 viewer）；之后账号在「👥 用户管理」维护，改 `.env` 不再覆盖库中口令。
 001/002 的参数表仅作历史兼容占位，**不写入任何工艺参数**：全局阈值、风机阈值与继电器、链路点位一律走 `GET/PUT {UPSTREAM_PARAMS_PATH}`。
 
 浏览器访问 `http(s)://<域名>:8080/` 即为大屏；Nginx 把 `/api/` 反代到 `backend:3000`，SSE 已关闭代理缓冲。
+
+### 离线部署（目标机无法访问镜像仓库）
+
+部署机拉不到 `node:22-alpine` / `nginx:1.27-alpine` 等基础镜像时，在有网机器构建好镜像随源码一起交付：
+
+```bash
+# 有网机器：构建并导出（前端 context 是仓库根，必须在该目录执行）
+docker build -f backend/Dockerfile -t esd-web-screen-backend:1.0.0 backend
+docker build -f deploy/frontend.Dockerfile -t esd-web-screen-frontend:1.0.0 .
+docker save esd-web-screen-backend:1.0.0 esd-web-screen-frontend:1.0.0 -o esd-web-screen-images.tar
+
+# 部署机：导入镜像
+docker load -i esd-web-screen-images.tar
+
+# 部署机：仍需源码目录（compose 里前端 context: . 要 COPY deploy/nginx.conf），
+# 但可不含 node_modules / dist / .env；配置好 .env 后不加 --build 即复用已导入的镜像
+docker compose up -d
+```
+
+镜像 tag 需与 `docker-compose.yml` 中的 `image` 一致，否则 compose 会当作缺失镜像去远程拉取。
 
 ## 三、验证清单
 
