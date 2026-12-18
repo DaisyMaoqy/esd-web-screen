@@ -31,10 +31,12 @@
 .cards{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,minmax(0,1fr));gap:10px;min-height:0;overflow-y:auto}
 
 /* 底部表格 */
-.bottom{height:33%;flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}
+/* 容器尺寸路线（无断点）：33% 比例在 1280×800 只有 260px，12 行会被 overflow:hidden 静默裁掉 28px；
+   用 max(33%,290px) 给自适应下限，1920/1440 仍由 33% 决定、不额外占用卡片区 */
+.bottom{height:max(33%,290px);flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}
 .tbl-panel{display:flex;flex-direction:column;min-height:0}
-/* ⑦ 报备：行高上限 27→24；为消除 12 行临界裁切，仅将下内边距 8px→4px（.bottom 33% 不变） */
-.tbl-wrap{flex:1;min-height:0;overflow:hidden;padding:2px 12px 4px}
+/* ⑦ 报备：行高上限 27→24（本轮保持不动）；本轮再把上下内边距 2/4→0 让出 6px，行高与 overflow:hidden 不变 */
+.tbl-wrap{flex:1;min-height:0;overflow:hidden;padding:0 12px}
 /* 大屏底部两张实时/离线表专用；作用域收敛，避免污染 3 张弹窗表格 */
 .tbl-wrap table{width:100%;border-collapse:collapse;font-size:clamp(10px,.76vw,13px)}
 .tbl-wrap thead th{height:26px;color:var(--cyan);font-weight:400;letter-spacing:1px;background:linear-gradient(90deg,rgba(18,70,125,.6),rgba(10,40,75,.25));border-bottom:1px solid var(--line);text-align:center}
