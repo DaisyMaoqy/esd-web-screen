@@ -57,3 +57,5 @@
 .tbl-wrap td.st-3{color:var(--lv-3)}
 .tbl-wrap td.st-off{color:var(--off)}
 .tbl-wrap td.temp{color:var(--muted);font-size:var(--fs-xs)}
+/* 空态兜底：无数据时给出可读提示，替代原先整片空白；作用域收敛在 .tbl-wrap 内，不影响弹窗表格 */
+.tbl-wrap td.tbl-empty{height:auto;padding:18px 0;color:var(--text-dim);font-size:var(--fs-sm);border-bottom:none;font-family:"Microsoft YaHei",sans-serif}

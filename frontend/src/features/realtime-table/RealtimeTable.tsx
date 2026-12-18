@@ -13,6 +13,9 @@ export function RealtimeTable({ snapshot }: Props) {
         <table>
           <thead><tr><th>厂区</th><th>点位名称</th><th>静电电压(V)</th><th>状态</th><th>温湿度</th><th>时间</th></tr></thead>
           <tbody>
+            {rows.length === 0 && (
+              <tr><td colSpan={6} className="tbl-empty">暂无实时数据，等待第三方快照推送</td></tr>
+            )}
             {rows.map(r => {
               const lv = r.level || valueLevel(r.valueV, cfg);
               return (

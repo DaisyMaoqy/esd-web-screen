@@ -10,6 +10,9 @@ export function OfflineTable({ snapshot }: Props) {
         <table>
           <thead><tr><th>厂区</th><th>点位名称</th><th>状态</th><th>时间</th></tr></thead>
           <tbody>
+            {(snapshot?.offlineEvents ?? []).length === 0 && (
+              <tr><td colSpan={4} className="tbl-empty">暂无离线消息，所有点位在线</td></tr>
+            )}
             {(snapshot?.offlineEvents ?? []).map(e => (
               <tr key={e.id}><td>{e.area}</td><td>{e.point}</td><td className="st-off">{e.status}</td><td>{e.time}</td></tr>
             ))}
