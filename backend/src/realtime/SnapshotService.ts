@@ -57,6 +57,18 @@ export class SnapshotService {
           fanLabel: FAN_LABEL[p.fanStatus] ?? '未知',
         };
       });
+      // readings 只带显示名（非 deviceId），可能重名；按名索引判级所用的阈值配置，
+      // 同名却解析出不同阈值者标记为歧义（null），读数回落全局，避免误染同名通道。
+      const levelsByName = new Map<string, LevelConfig | null>();
+      for (const p of points) {
+        const lv = channelLevels.get(p.id) ?? cfg.levels;
+        const prev = levelsByName.get(p.name);
+        if (prev === null) continue;
+        if (prev === undefined) { levelsByName.set(p.name, lv); continue; }
+        if (prev.level1 !== lv.level1 || prev.level2 !== lv.level2 || prev.level3 !== lv.level3) {
+          levelsByName.set(p.name, null);
+        }
+      }
       const ts = new Date().toISOString();
       // 点位详情的实时趋势与统计：仅内存缓存第三方快照，不落库、不形成第二数据源
       this.trend.append(points, ts);
@@ -86,7 +98,13 @@ export class SnapshotService {
           networkStatus: raw.overview?.networkStatus ?? '监测网络运行正常',
         },
         points,
-        readings: raw.readings.slice(0, 12),
+        // 与卡片/点位详情同源判级：readings.point 是点位显示名（非 deviceId）。
+        // 按显示名索引独立阈值；同名点位配了不同阈值视为歧义，回落全局阈值，
+        // 避免把某通道的独立阈值误染到同名但走全局阈值的读数行。
+        readings: raw.readings.slice(0, 12).map(r => ({
+          ...r,
+          level: gradeByVoltage(r.valueV, levelsByName.get(r.point) ?? cfg.levels),
+        })),
         offlineEvents: raw.offlineEvents.slice(0, 12),
         legend: cfg.levels,
         broadcastText: this.broadcastText(points),

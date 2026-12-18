@@ -17,7 +17,7 @@ export function RealtimeTable({ snapshot }: Props) {
               <tr><td colSpan={6} className="tbl-empty">暂无实时数据，等待第三方快照推送</td></tr>
             )}
             {rows.map(r => {
-              const lv = r.level || valueLevel(r.valueV, cfg);
+              const lv = r.level ?? valueLevel(r.valueV, cfg);
               return (
                 <tr key={r.id}>
                   <td>{r.area}</td><td>{r.point}</td>
