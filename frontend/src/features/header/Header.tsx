@@ -30,6 +30,8 @@ export function Header({ snapshot, conn, authed, role, onOpenConfig, onOpenLinks
   }, []);
 
   const label = conn === 'online' ? '系统在线 · 数据同步' : conn === 'connecting' ? '连接中…' : '离线 · 正在重连';
+  // 登录态以鉴权结果为准（不是连接状态）：未登录隐藏告警记录，任意角色登录后都显示
+  const isLogin = authed;
   const isAdmin = role === 'admin';
   return (
     <div className="header">
@@ -38,8 +40,10 @@ export function Header({ snapshot, conn, authed, role, onOpenConfig, onOpenLinks
       </div>
       <div className="title">中科飞龙（广州）静电监控系统<span /></div>
       <div className="h-right">
-        {/* 告警记录对所有角色只读开放；编辑入口仅管理员可见 */}
-        <button className="top-btn" onClick={onOpenAlarms}>📋 告警记录</button>
+        {/* 告警记录对已登录角色开放；编辑入口仅管理员可见 */}
+        {isLogin && (
+          <button className="top-btn" onClick={onOpenAlarms}>📋 告警记录</button>
+        )}
         {isAdmin && <>
           <button className="top-btn" onClick={onOpenLinks}>🔗 链路配置</button>
           <button className="top-btn" onClick={onOpenConfig}>⚙ 配置</button>
