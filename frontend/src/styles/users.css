@@ -14,6 +14,7 @@
 .us-table select:focus,.us-add-row input:focus,.us-add-row select:focus,.us-inline input:focus{outline:none;border-color:var(--line-bright);box-shadow:var(--glow-1)}
 .us-chip{font-size:var(--fs-xs);padding:2px 8px;border-radius:var(--r-pill)}
 .us-chip.on{color:var(--ok);border:1px solid rgba(var(--ok-rgb),.5)}
+.us-chip.alarm{color:var(--lv-3);border:1px solid rgba(var(--lv-3-rgb),.55)}
 /* ⑨ 停用态不是报警等级，用 --off 中性色而非 --red */
 .us-chip.off{color:var(--off);border:1px solid rgba(var(--off-rgb),.5)}
 .us-row-actions{display:flex;gap:6px}
@@ -26,3 +27,11 @@
 .us-add-row{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
 .us-add-row input{flex:1;min-width:160px}
 .fc-readonly{font-size:var(--fs-xs);color:var(--muted);border:1px dashed rgba(var(--line-legacy),.3);border-radius:var(--r-sm);padding:3px 10px}
+
+/* 告警记录弹窗 */
+.alarm-filters{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px;font-size:var(--fs-sm);color:var(--text-label)}
+.alarm-filters label{display:flex;align-items:center;gap:6px}
+.alarm-filters select{background:var(--input-bg);border:1px solid var(--line-2);border-radius:var(--r-sm);color:var(--text-strong);font-size:var(--fs-sm);padding:5px 8px}
+.alarm-filters select:focus{outline:none;border-color:var(--line-bright);box-shadow:var(--glow-1)}
+.alarm-table .num{font-variant-numeric:tabular-nums}
+.alarm-empty{text-align:center;color:var(--text-faint);padding:22px 0}

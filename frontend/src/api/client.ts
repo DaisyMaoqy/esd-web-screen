@@ -2,7 +2,7 @@ import { API_BASE, EP } from './endpoints.js';
 import type {
   AcqConfigDoc, AcqConfigInput, AcqLink, ApiEnvelope, ApiError, FanConfig, FanConfigInput,
   GlobalConfig, ParamState, PointDetail, PointHistory, PublicUser, RelayConfig,
-  RelayTestResult, ScreenSnapshot, UserRole,
+  RelayTestResult, ScreenSnapshot, UserRole, AlarmEvent,
 } from '../types/domain.js';
 
 export class ApiClientError extends Error {
@@ -113,6 +113,16 @@ export const api = {
   testRelay: (id: string, relay?: RelayConfig) =>
     request<RelayTestResult>(EP.relayTest(id), { method: 'POST', body: relay ? { relay } : {} }),
   getLinks: () => request<AcqConfigDoc>(EP.links),
+  /** 告警记录：按开始时间倒序，支持状态 / 等级过滤 */
+  getAlarmEvents: (q: { status?: 'active' | 'closed'; level?: number; limit?: number; offset?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (q.status) params.set('status', q.status);
+    if (q.level) params.set('level', String(q.level));
+    if (q.limit) params.set('limit', String(q.limit));
+    if (q.offset) params.set('offset', String(q.offset));
+    const qs = params.toString();
+    return request<{ rows: AlarmEvent[]; total: number }>(`${EP.events}${qs ? `?${qs}` : ''}`);
+  },
   saveLinks: (c: AcqConfigInput) => request<AcqConfigDoc>(EP.links, { method: 'PUT', body: c }),
   restoreLinks: () => request<AcqConfigDoc>(EP.linksRestore, { method: 'POST' }),
   /** 链路「测试连接」：可带未保存的草稿，只读探测 */

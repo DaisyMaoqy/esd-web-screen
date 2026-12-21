@@ -13,6 +13,7 @@ import { LinkConfigModal } from './features/link-config/LinkConfigModal.js';
 import { LoginDialog } from './features/fan-control/LoginDialog.js';
 import { UserManageModal } from './features/users/UserManageModal.js';
 import { Alerts } from './features/alerts/Alerts.js';
+import { AlarmRecordsModal } from './features/alerts/AlarmRecordsModal.js';
 import { PointDetailModal } from './features/point-detail/PointDetailModal.js';
 
 /** 版面与原型《静电监控系统大屏(1).html》一致：顶栏 / 图例 / 左概况+六卡片 / 底部双表 */
@@ -23,6 +24,7 @@ export default function App() {
   const [configOpen, setConfigOpen] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
   const [usersOpen, setUsersOpen] = useState(false);
+  const [alarmsOpen, setAlarmsOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [detailPointId, setDetailPointId] = useState<string | null>(null);
 
@@ -39,7 +41,7 @@ export default function App() {
     <div className="screen">
       <Header snapshot={snapshot} conn={conn} authed={authed} role={role}
         onOpenConfig={() => setConfigOpen(true)} onOpenLinks={() => setLinksOpen(true)}
-        onOpenUsers={() => setUsersOpen(true)}
+        onOpenUsers={() => setUsersOpen(true)} onOpenAlarms={() => setAlarmsOpen(true)}
         onOpenLogin={() => setLoginOpen(true)} onLogout={() => void logout()} />
       <Legend snapshot={snapshot} />
       <div className="main">
@@ -56,6 +58,7 @@ export default function App() {
       <LinkConfigModal open={linksOpen} onClose={() => setLinksOpen(false)}
         authed={isAdmin} onNeedLogin={() => setLoginOpen(true)} onNotify={pushNotice} />
       <UserManageModal open={usersOpen} onClose={() => setUsersOpen(false)} onNotify={pushNotice} />
+      <AlarmRecordsModal open={alarmsOpen} onClose={() => setAlarmsOpen(false)} />
       <LoginDialog open={loginOpen} onClose={() => setLoginOpen(false)}
         onSuccess={(name, r) => pushNotice(`${name} 已登录（${r === 'admin' ? '管理员：可编辑配置' : '普通用户：只读展示'}）`)} />
       <PointDetailModal pointId={detailPointId} snapshot={snapshot}

@@ -97,6 +97,12 @@ export interface PublicUser {
   id: string; username: string; role: UserRole; enabled: boolean;
   ver: number; createdAt: string; lastLoginAt: string | null;
 }
+/** 告警记录（GET /events）：0→≥1 开事件、回 0 关事件 */
+export interface AlarmEvent {
+  id: string; pointId: string; area: string; level: AlarmLevel;
+  peakV: number; startTime: string; endTime: string | null;
+  status: 'active' | 'closed';
+}
 /** 工艺参数来源诊断（权威源为第三方接口） */
 export interface ParamState {
   source: 'upstream' | 'cache' | 'seed';

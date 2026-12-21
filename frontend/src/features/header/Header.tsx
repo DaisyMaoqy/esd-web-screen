@@ -10,6 +10,7 @@ interface Props {
   onOpenConfig: () => void;
   onOpenLinks: () => void;
   onOpenUsers: () => void;
+  onOpenAlarms: () => void;
   onOpenLogin: () => void;
   onLogout: () => void;
 }
@@ -21,7 +22,7 @@ const nowText = () => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${WEEK[d.getDay()]} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 };
 
-export function Header({ snapshot, conn, authed, role, onOpenConfig, onOpenLinks, onOpenUsers, onOpenLogin, onLogout }: Props) {
+export function Header({ snapshot, conn, authed, role, onOpenConfig, onOpenLinks, onOpenUsers, onOpenAlarms, onOpenLogin, onLogout }: Props) {
   const [clock, setClock] = useState(nowText());
   useEffect(() => {
     const t = window.setInterval(() => setClock(nowText()), 1000);
@@ -38,7 +39,8 @@ export function Header({ snapshot, conn, authed, role, onOpenConfig, onOpenLinks
       </div>
       <div className="title">中科飞龙（广州）静电监控系统<span /></div>
       <div className="h-right">
-        {/* 编辑入口仅管理员可见；viewer/匿名只读展示 */}
+        {/* 告警记录对所有角色只读开放；编辑入口仅管理员可见 */}
+        <button className="top-btn" onClick={onOpenAlarms}>📋 告警记录</button>
         {isAdmin && <>
           <button className="top-btn" onClick={onOpenLinks}>🔗 链路配置</button>
           <button className="top-btn" onClick={onOpenConfig}>⚙ 配置</button>
