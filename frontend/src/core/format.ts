@@ -1,14 +1,6 @@
-import fanRun from '../assets/fan/fan-run.gif';
-import fanStop from '../assets/fan/fan-stop.gif';
 import type { AlarmLevel, FanStatus, LevelConfig } from '../types/domain.js';
 
-/**
- * 风机三态 GIF：
- *  run  = 报警运行（GIF 变红并转动）
- *  stop = 正常待机（静态不转）
- *  fault= 无值/离线停机（图案置灰，复用停止素材去色）
- */
-export const FAN_GIF: Record<FanStatus, string> = { run: fanRun, stop: fanStop, fault: fanStop };
+/** 风机三态样式类：run=报警运行 / stop=正常待机 / fault=无值停机（图标用内联 SVG，矢量无马赛克） */
 export const FAN_STATE_CLASS: Record<FanStatus, string> = {
   run: 'fan-run', stop: 'fan-stop', fault: 'fan-fault',
 };

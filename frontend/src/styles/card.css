@@ -13,7 +13,7 @@
 .card:focus-visible,.card.alert-2:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--cyan),inset 0 0 34px rgba(12,70,130,.18)}
 .card.alert-3:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--cyan),inset 0 0 40px rgba(150,30,45,.25)}
 
-/* 传感器环 + 风机环（GIF）+ 共享底座 */
+/* 传感器环 + 风机环（矢量 SVG）+ 共享底座 */
 .icon-col{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:10px}
 .orbit-row{display:flex;align-items:center;justify-content:center;gap:clamp(5px,.7vw,12px);width:100%}
 .orbit{position:relative;flex:none;width:min(44%,clamp(60px,5.8vw,100px));aspect-ratio:1;border-radius:50%;display:grid;place-items:center;border:2px solid rgba(90,200,255,.8);background:radial-gradient(circle,rgba(22,100,175,.6) 0%,rgba(8,40,80,.5) 60%,rgba(4,20,42,.2) 100%);box-shadow:inset 0 0 20px rgba(60,180,255,.28)}
@@ -23,18 +23,27 @@
 .orbit .s1{top:6%;left:18%}
 .orbit .s2{bottom:12%;right:5%;width:4px;height:4px}
 .sensor-svg{width:58%;height:58%;fill:none;stroke:#f2fbff;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
-/* 报警运行：红色边框 + 红色辉光，GIF 变红并转动 */
+/* 报警运行：红色边框 + 红色辉光，叶片 SVG 变红并转动 */
 .orbit.fan-run{border-color:rgba(255,98,115,.85);box-shadow:inset 0 0 20px rgba(255,74,85,.3)}
 .orbit.fan-run::before{border-color:rgba(255,150,160,.45);animation-duration:6s}
-/* 正常待机：中性蓝灰，静态不转，关闭虚线环旋转 */
+/* 正常待机：中性蓝灰，叶片静止不转，关闭虚线环旋转 */
 .orbit.fan-stop{border-color:rgba(120,160,195,.6);box-shadow:inset 0 0 16px rgba(90,140,180,.22)}
 .orbit.fan-stop::before{animation:none;border-color:rgba(150,180,205,.35)}
-/* 停机（无值/离线）：整体置灰去色 */
+/* 停机（无值/离线）：整体置灰去色，叶片静止 */
 .orbit.fan-fault{border-color:rgba(120,135,150,.55);background:radial-gradient(circle,rgba(90,105,120,.18) 0%,rgba(4,20,42,.2) 100%);box-shadow:inset 0 0 16px rgba(70,85,100,.25)}
 .orbit.fan-fault::before{animation:none;border-color:rgba(120,135,150,.3)}
-.fan-gif{width:82%;height:82%;object-fit:contain;filter:drop-shadow(0 0 7px rgba(140,225,255,.7))}
-.orbit.fan-run .fan-gif{filter:drop-shadow(0 0 8px rgba(255,74,85,.9))}
-.orbit.fan-fault .fan-gif{filter:grayscale(1) opacity(.5)}
+/* 风机矢量 SVG（对齐原型）：外圈环 + 三叶片 */
+.fan-svg{width:68%;height:68%;fill:none;stroke:rgba(220,245,255,.55);stroke-width:2;filter:drop-shadow(0 0 6px rgba(140,225,255,.8))}
+/* 叶片：旋转中心锁在 viewBox 圆心(32,32)，默认静止 */
+.fan-blades{transform-box:view-box;transform-origin:32px 32px;animation:none}
+/* 运行：叶片连续转动 + 红色辉光（显式开启，避免被待机/停机规则或状态残留压掉） */
+.orbit.fan-run .fan-blades{animation:spin 1.6s linear infinite}
+.orbit.fan-run .fan-svg{filter:drop-shadow(0 0 8px rgba(255,74,85,.9))}
+/* 待机：叶片静止、半透明 */
+.orbit.fan-stop .fan-blades{animation:none;opacity:.5}
+/* 停机：整图置灰、静止、弱化 */
+.orbit.fan-fault .fan-blades{animation:none}
+.orbit.fan-fault .fan-svg{filter:grayscale(1) opacity(.5)}
 .base{position:relative;width:clamp(112px,11vw,182px);height:clamp(22px,2.4vw,38px);margin-top:-4px}
 .base .plate{position:absolute;top:22%;left:6%;width:88%;height:56%;border-radius:50%;background:radial-gradient(ellipse at 50% 35%,#5ec8ff 0%,#1d7fd6 45%,#0a3d78 100%);box-shadow:0 6px 18px rgba(20,110,210,.35)}
 .base .ring1,.base .ring2{position:absolute;left:0;width:100%;height:100%;border-radius:50%;border:1px solid rgba(90,200,255,.7)}

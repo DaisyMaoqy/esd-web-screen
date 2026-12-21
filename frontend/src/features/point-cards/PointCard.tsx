@@ -1,6 +1,7 @@
-import { FAN_GIF, FAN_STATE_CLASS, FAN_VALUE_CLASS, LEVEL_CLASS, cardVoltageText } from '../../core/format.js';
+import { FAN_STATE_CLASS, FAN_VALUE_CLASS, LEVEL_CLASS, cardVoltageText } from '../../core/format.js';
 import type { PointSnapshot } from '../../types/domain.js';
 import { FanControl } from '../fan-control/FanControl.js';
+import { FanIcon } from '../fan-control/FanIcon.js';
 
 interface Props {
   point: PointSnapshot;
@@ -23,7 +24,7 @@ const sensorSVG = (
 
 const baseHTML = <div className="base"><div className="ring2" /><div className="ring1" /><div className="plate" /><div className="cap" /></div>;
 
-/** 单组「传感器 + 风机」卡片：风机工况用 GIF 动态体现 */
+/** 单组「传感器 + 风机」卡片：风机工况用矢量 SVG 动态体现 */
 export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenDetail }: Props) {
   const id = String(index + 1).padStart(2, '0');
   return (
@@ -37,7 +38,7 @@ export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenD
         <div className="orbit-row">
           <div className="orbit"><span className="spark s1" /><span className="spark s2" />{sensorSVG}</div>
           <div className={`orbit fan ${FAN_STATE_CLASS[point.fanStatus]}`}>
-            <img className="fan-gif" src={FAN_GIF[point.fanStatus]} alt={`风机${point.fanLabel}`} />
+            <FanIcon status={point.fanStatus} label={point.fanLabel} />
           </div>
         </div>
         {baseHTML}
