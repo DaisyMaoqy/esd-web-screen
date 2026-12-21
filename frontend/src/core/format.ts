@@ -16,8 +16,8 @@ export const signedVoltage = (v: number, digits = 0): string => {
   const r = Number(v.toFixed(digits));
   return `${r > 0 ? '+' : ''}${digits ? r.toFixed(digits) : String(r)}`;
 };
-/** 卡片大号读数：整数 V，如 -204V / +823V */
-export const cardVoltageText = (v: number): string => signedVoltage(v);
+/** 卡片大号读数：保留一位小数，如 -204.3V / +82.7V */
+export const cardVoltageText = (v: number): string => signedVoltage(v, 1);
 /** 表格读数：一位小数，表头已标注 (V) */
 export const signedV = (v: number): string => signedVoltage(v, 1);
 /** 峰值等绝对值统计：千分位、无正负号 */
