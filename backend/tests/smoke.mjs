@@ -3,7 +3,7 @@
  * 覆盖健康检查、只读接口、鉴权、风机控制、风机配置、SSE 与错误结构。
  */
 const BASE = process.env.SMOKE_BASE ?? 'http://127.0.0.1:3000/api/v1';
-const PASSWORD = process.env.SMOKE_PASSWORD ?? '';
+const PASSWORD = process.env.SMOKE_PASSWORD ?? 'admin123'; // 静态账密模式的固定口令（jwt 模式请用 SMOKE_PASSWORD 覆盖）
 const USER = process.env.SMOKE_USER ?? 'admin';
 let pass = 0, fail = 0;
 
@@ -195,15 +195,28 @@ async function main() {
       const vAfter = (await call('GET', '/params/state')).json?.data?.version;
       check('第三方参数版本号递增', vAfter === vBefore + 1, `${vBefore}→${vAfter}`);
 
-      // 幂等：先清理上次遗留的同名测试用户
-      const old = users0.json?.data?.find(u => u.username === 'smoke_viewer');
-      if (old) await call('DELETE', `/users/${old.id}`, undefined, token);
-      const created = await call('POST', '/users', { username: 'smoke_viewer', password: 'Viewer@2026', role: 'viewer' }, token);
-      check('创建普通用户（viewer）', created.status === 200 && created.json?.data?.role === 'viewer');
-      check('重复用户名 409', (await call('POST', '/users', { username: 'smoke_viewer', password: 'Viewer@2026', role: 'viewer' }, token)).status === 409);
-      check('口令过短 400', (await call('POST', '/users', { username: 'smoke_v2', password: '123', role: 'viewer' }, token)).status === 400);
-      const viewerId = created.json?.data?.id;
-      const vLogin = await call('POST', '/auth/login', { username: 'smoke_viewer', password: 'Viewer@2026' });
+      // 幂等：先清理上次遗留的同名测试用户（jwt 模式才允许增删账号）
+      const authStatic = (await call('GET', '/ready')).json?.data?.authMode === 'static';
+      let viewerId = null;
+      if (authStatic) {
+        check('静态账密模式：账号列表固定为 admin/viewer', (users0.json?.data ?? []).length === 2);
+        check('静态账密模式：新增账号被拒 409',
+          (await call('POST', '/users', { username: 'smoke_v2', password: 'Viewer@2026', role: 'viewer' }, token)).status === 409);
+        check('静态账密模式：重置口令被拒 409',
+          (await call('PUT', '/users/static-viewer/password', { password: 'Viewer@2027' }, token)).status === 409);
+      } else {
+        const old = users0.json?.data?.find(u => u.username === 'smoke_viewer');
+        if (old) await call('DELETE', `/users/${old.id}`, undefined, token);
+        const created = await call('POST', '/users', { username: 'smoke_viewer', password: 'Viewer@2026', role: 'viewer' }, token);
+        check('创建普通用户（viewer）', created.status === 200 && created.json?.data?.role === 'viewer');
+        check('重复用户名 409', (await call('POST', '/users', { username: 'smoke_viewer', password: 'Viewer@2026', role: 'viewer' }, token)).status === 409);
+        check('口令过短 400', (await call('POST', '/users', { username: 'smoke_v2', password: '123', role: 'viewer' }, token)).status === 400);
+        viewerId = created.json?.data?.id;
+      }
+      const viewerCred = authStatic
+        ? { username: 'viewer', password: 'viewer123' }
+        : { username: 'smoke_viewer', password: 'Viewer@2026' };
+      const vLogin = await call('POST', '/auth/login', viewerCred);
       const vToken = vLogin.json?.data?.accessToken;
       check('普通用户登录返回 viewer 角色', Boolean(vToken) && vLogin.json?.data?.role === 'viewer');
       if (vToken) {
@@ -218,12 +231,19 @@ async function main() {
         check('viewer 恢复上一版 403', (await call('POST', '/links/restore', undefined, vToken)).status === 403);
         check('viewer 查看用户列表 403', (await call('GET', '/users', undefined, vToken)).status === 403);
       }
-      check('管理员可停用用户', (await call('PATCH', `/users/${viewerId}`, { enabled: false }, token)).status === 200);
-      check('停用后旧令牌立即失效 401', (await call('GET', '/auth/me', undefined, vToken)).status === 401);
-      check('管理员可重置密码', (await call('PUT', `/users/${viewerId}/password`, { password: 'Viewer@2027' }, token)).status === 200);
-      const selfId = users0.json?.data?.find(u => u.username === USER)?.id;
-      check('不能删除当前登录账号 400', (await call('DELETE', `/users/${selfId}`, undefined, token)).status === 400);
-      check('管理员可删除用户', (await call('DELETE', `/users/${viewerId}`, undefined, token)).status === 200);
+      if (!authStatic) {
+        check('管理员可停用用户', (await call('PATCH', `/users/${viewerId}`, { enabled: false }, token)).status === 200);
+        check('停用后旧令牌立即失效 401', (await call('GET', '/auth/me', undefined, vToken)).status === 401);
+        check('管理员可重置密码', (await call('PUT', `/users/${viewerId}/password`, { password: 'Viewer@2027' }, token)).status === 200);
+        const selfId = users0.json?.data?.find(u => u.username === USER)?.id;
+        check('不能删除当前登录账号 400', (await call('DELETE', `/users/${selfId}`, undefined, token)).status === 400);
+        check('管理员可删除用户', (await call('DELETE', `/users/${viewerId}`, undefined, token)).status === 200);
+      } else {
+        check('静态账密模式：停用账号被拒 409',
+          (await call('PATCH', '/users/static-admin', { enabled: false }, token)).status === 409);
+        check('静态账密模式：viewer 令牌在 viewer 权限下仍可用 200',
+          (await call('GET', '/snapshot', undefined, vToken)).status === 200);
+      }
     }
   } else {
     console.log('  SKIP  鉴权/写入用例（未设置 SMOKE_PASSWORD）');

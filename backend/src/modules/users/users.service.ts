@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { AppContext } from '../../shared/context.js';
+import { env } from '../../config/env.js';
 import { badRequest, conflict, notFound } from '../../errors/AppError.js';
 import { logger } from '../../shared/logger.js';
 import { hashPassword } from '../../shared/password.js';
+import { staticPublicUsers } from '../auth/staticAuth.js';
 import type { AppUser, PublicUser, UserRole } from '../../shared/types.js';
 
 const publicOf = (u: AppUser): PublicUser => {
@@ -14,11 +16,26 @@ const publicOf = (u: AppUser): PublicUser => {
 export class UserService {
   constructor(private readonly ctx: AppContext) {}
 
+  /** 静态账密模式下账号写死在代码里，这里只读展示，写操作明确拒绝 */
+  private get staticMode(): boolean {
+    return env.AUTH_MODE === 'static';
+  }
+
+  private assertWritable(action: string): void {
+    if (!this.staticMode) return;
+    throw conflict(
+      `当前为静态账密模式（AUTH_MODE=static），账号固定为 admin / viewer，无法${action}；`
+      + '需要在线管理账号时把 AUTH_MODE 改成 jwt 并接入数据库',
+    );
+  }
+
   async list(): Promise<PublicUser[]> {
+    if (this.staticMode) return staticPublicUsers();
     return (await this.ctx.store.listUsers()).map(publicOf);
   }
 
   async create(input: { username: string; password: string; role: UserRole }): Promise<PublicUser> {
+    this.assertWritable('新增账号');
     const username = input.username.trim();
     if (!/^[A-Za-z0-9_.-]{2,32}$/.test(username)) {
       throw badRequest('用户名只能是 2~32 位字母/数字/下划线/点/短横线');
@@ -39,6 +56,7 @@ export class UserService {
 
   /** 修改角色 / 启停；禁止把自己降级或停用，且必须保留至少一个启用管理员 */
   async update(id: string, actorId: string, patch: { role?: UserRole; enabled?: boolean }): Promise<PublicUser> {
+    this.assertWritable('修改账号');
     const u = await this.ctx.store.getUserById(id);
     if (!u) throw notFound('用户不存在');
     if (id === actorId && (patch.enabled === false || patch.role === 'viewer')) {
@@ -57,6 +75,7 @@ export class UserService {
   }
 
   async setPassword(id: string, password: string): Promise<PublicUser> {
+    this.assertWritable('重置口令');
     if (password.length < 8) throw badRequest('密码至少 8 位');
     const u = await this.ctx.store.getUserById(id);
     if (!u) throw notFound('用户不存在');
@@ -68,6 +87,7 @@ export class UserService {
   }
 
   async remove(id: string, actorId: string): Promise<{ deleted: boolean }> {
+    this.assertWritable('删除账号');
     const u = await this.ctx.store.getUserById(id);
     if (!u) throw notFound('用户不存在');
     if (id === actorId) throw badRequest('不能删除当前登录账号');

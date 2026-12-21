@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+/**
+ * 把 `.env` 里的「留空」视为「未配置」。
+ * 没有这层处理时，`ADMIN_PASSWORD=`（空串）会命中 min(8) 校验，导致静态账密模式也无法启动。
+ */
+const blankAsUndefined = <T extends z.ZodTypeAny>(inner: T) =>
+  z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? undefined : v), inner);
+
 /** 集中式环境变量校验：启动时快速失败，任何配置缺失都不允许带病上线 */
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -7,13 +14,25 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:8080'),
 
+  /**
+   * 鉴权模式（2026-12-21 用户决定）：
+   *   static = 固定账密 admin/admin123、viewer/viewer123 + 固定不透明 token，不签发 JWT、不读写用户表（默认）
+   *   jwt    = 原来的库内用户 + JWT 访问令牌 + httpOnly 刷新令牌（后续要恢复时改这一个变量）
+   */
+  AUTH_MODE: z.enum(['static', 'jwt']).default('static'),
+  /** 静态模式下 admin 的令牌（放在 Authorization: Bearer 里），建议部署时改成随机串 */
+  STATIC_ADMIN_TOKEN: z.string().min(16, 'STATIC_ADMIN_TOKEN 至少 16 位').default('esd-static-admin-token-2026'),
+  STATIC_VIEWER_TOKEN: z.string().min(16, 'STATIC_VIEWER_TOKEN 至少 16 位').default('esd-static-viewer-token-2026'),
+  /** 仓库内固定账号口令（静态模式使用；jwt 模式忽略） */
   ADMIN_USER: z.string().min(1).default('admin'),
-  ADMIN_PASSWORD: z.string().min(8, 'ADMIN_PASSWORD 至少 8 位'),
+  /** 仅 AUTH_MODE=jwt 时必填：库内用户播种口令 */
+  ADMIN_PASSWORD: blankAsUndefined(z.string().min(8, 'ADMIN_PASSWORD 至少 8 位').optional()),
   VIEWER_USER: z.string().min(1).default('viewer'),
-  VIEWER_PASSWORD: z.string().min(8, 'VIEWER_PASSWORD 至少 8 位').default('View@Screen2026'),
-  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET 至少 32 位'),
+  VIEWER_PASSWORD: blankAsUndefined(z.string().min(8, 'VIEWER_PASSWORD 至少 8 位').default('View@Screen2026')),
+  /** 仅 AUTH_MODE=jwt 时必填：访问令牌签名密钥 */
+  JWT_ACCESS_SECRET: blankAsUndefined(z.string().min(32, 'JWT_ACCESS_SECRET 至少 32 位').optional()),
   /** 兼容旧配置保留：当前代码未使用（刷新令牌走随机串 + SHA256 存储），可选；若填写仍要求 ≥32 位 */
-  JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET 至少 32 位').optional(),
+  JWT_REFRESH_SECRET: blankAsUndefined(z.string().min(32, 'JWT_REFRESH_SECRET 至少 32 位').optional()),
 
   UPSTREAM_MODE: z.enum(['mock', 'http', 'mqtt']).default('mock'),
   UPSTREAM_BASE_URL: z.string().url().optional(),
@@ -71,6 +90,18 @@ const schema = z.object({
   DB_SSL: z.enum(['true', 'false']).default('false'),
   DATA_DIR: z.string().default('/app/data'),
 }).superRefine((v, ctx) => {
+  // jwt 模式才需要库内账号口令与签名密钥；static 模式不读它们，避免无用配置卡住启动
+  if (v.AUTH_MODE === 'jwt') {
+    if (!v.ADMIN_PASSWORD) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ADMIN_PASSWORD'], message: 'AUTH_MODE=jwt 时必须配置 ADMIN_PASSWORD（≥8 位）' });
+    }
+    if (!v.JWT_ACCESS_SECRET) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['JWT_ACCESS_SECRET'], message: 'AUTH_MODE=jwt 时必须配置 JWT_ACCESS_SECRET（≥32 位）' });
+    }
+  }
+  if (v.AUTH_MODE === 'static' && v.STATIC_ADMIN_TOKEN === v.STATIC_VIEWER_TOKEN) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['STATIC_VIEWER_TOKEN'], message: 'STATIC_ADMIN_TOKEN 与 STATIC_VIEWER_TOKEN 不能相同' });
+  }
   if (v.UPSTREAM_MODE === 'http') {
     if (!v.UPSTREAM_BASE_URL) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['UPSTREAM_BASE_URL'], message: 'http 模式必须配置 UPSTREAM_BASE_URL' });
     if (!v.UPSTREAM_TOKEN) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['UPSTREAM_TOKEN'], message: 'http 模式必须配置 UPSTREAM_TOKEN' });

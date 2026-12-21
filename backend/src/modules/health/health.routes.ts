@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { AppContext } from '../../shared/context.js';
+import { env } from '../../config/env.js';
 import { ok } from '../../shared/response.js';
 
 export function healthRoutes(ctx: AppContext): Router {
@@ -14,7 +15,13 @@ export function healthRoutes(ctx: AppContext): Router {
       res.status(ready ? 200 : 503).json({
         code: ready ? 0 : 503,
         message: ready ? 'ready' : 'waiting_for_first_snapshot',
-        data: { ...s, subscribers: ctx.bus.size, upstream: ctx.upstream.name, driver: ctx.store.constructor.name },
+        data: {
+          ...s,
+          subscribers: ctx.bus.size,
+          upstream: ctx.upstream.name,
+          driver: ctx.store.constructor.name,
+          authMode: env.AUTH_MODE,
+        },
         requestId: res.locals.requestId,
       });
     } catch (err) {

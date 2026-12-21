@@ -5,6 +5,7 @@ import { env } from '../config/env.js';
 import { forbidden, unauthorized } from '../errors/AppError.js';
 import type { Store } from '../db/store.js';
 import type { AppUser, UserRole } from '../shared/types.js';
+import { accountByToken } from '../modules/auth/staticAuth.js';
 
 export interface AuthPrincipal {
   userId: string;
@@ -18,10 +19,10 @@ export function sha256(v: string): string {
   return createHash('sha256').update(v).digest('hex');
 }
 
-/** access token 携带 role/ver 便于前端分级，但服务端始终以库中最新记录为准 */
+/** access token 携带 role/ver 便于前端分级，但服务端始终以库中最新记录为准（仅 AUTH_MODE=jwt 使用） */
 export function signAccessToken(u: AppUser): string {
   return jwt.sign({ sub: u.id, usr: u.username, role: u.role, ver: u.ver, typ: 'access' },
-    env.JWT_ACCESS_SECRET, { expiresIn: '15m' });
+    env.JWT_ACCESS_SECRET ?? '', { expiresIn: '15m' });
 }
 
 export function newRefreshToken(): string {
@@ -30,7 +31,7 @@ export function newRefreshToken(): string {
 
 export function verifyAccessToken(token: string): AuthPrincipal | null {
   try {
-    const p = jwt.verify(token, env.JWT_ACCESS_SECRET) as jwt.JwtPayload;
+    const p = jwt.verify(token, env.JWT_ACCESS_SECRET ?? '') as jwt.JwtPayload;
     if (p.typ !== 'access' || typeof p.sub !== 'string') return null;
     return {
       userId: p.sub,
@@ -42,7 +43,9 @@ export function verifyAccessToken(token: string): AuthPrincipal | null {
 }
 
 /**
- * 鉴权：除校验 JWT，还回查库中用户状态（禁用/改密/改角色即时生效，防旧令牌提权）。
+ * 鉴权：
+ *  - AUTH_MODE=static（默认）：Bearer 就是一个固定令牌，直接映射到固定账号，不验签、不查库；
+ *  - AUTH_MODE=jwt：校验 JWT 并回查库中用户状态（禁用/改密/改角色即时生效，防旧令牌提权）。
  * 只读展示接口匿名可访问；写接口在 requireAuth 之后再叠 requireRole('admin')。
  */
 export function requireAuth(store: Store) {
@@ -50,7 +53,17 @@ export function requireAuth(store: Store) {
     try {
       const h = req.headers.authorization;
       if (!h?.startsWith('Bearer ')) throw unauthorized();
-      const principal = verifyAccessToken(h.slice(7));
+      const token = h.slice(7);
+
+      if (env.AUTH_MODE === 'static') {
+        const acc = accountByToken(token);
+        if (!acc) throw unauthorized('令牌无效，请重新登录');
+        req.principal = { userId: acc.id, username: acc.username, role: acc.role, ver: 1 };
+        next();
+        return;
+      }
+
+      const principal = verifyAccessToken(token);
       if (!principal) throw unauthorized('访问令牌无效或已过期');
       const user = await store.getUserById(principal.userId);
       if (!user || !user.enabled || user.ver !== principal.ver) {
