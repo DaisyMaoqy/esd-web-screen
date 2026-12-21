@@ -36,7 +36,7 @@
 .lk-slave{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:rgba(8,28,56,.35);border-radius:var(--r-sm);padding:5px 8px}
 .lk-slave-tag{color:var(--text-dim);font-size:var(--fs-xs);min-width:28px}
 .lk-slave input,.lk-slave select{padding:3px 6px;background:rgba(10,30,53,.85);border:1px solid rgba(var(--line-rgb),.2);border-radius:3px;color:var(--cyan);font-size:var(--fs-sm)}
-.lk-slave input[type=number]{width:50px}
+.lk-slave input[type=number]{width:90px}
 .lk-slave select{width:92px}
 .lk-slave .lk-device{width:130px}
 .lk-slave .lk-device-id{width:150px}
