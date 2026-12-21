@@ -4,13 +4,13 @@ import type { FanStatus, HistoryRow, OfflineEvent, PointSnapshot, Reading, Relay
 import type { CommandResult, FanCommand, HistoryQuery, ParamsWriteResult, RelayProbeResult, UpstreamClient } from './UpstreamClient.js';
 
 /** 无第三方环境时的模拟数据源：6 组点位与原型大屏一致，便于本地开发与 Docker 冒烟 */
-const SEED: Array<{ id: string; area: string; name: string; fieldV: number; fanStatus: FanStatus }> = [
-  { id: 'P01', area: 'CELL', name: 'IN_CV', fieldV: -176.2, fanStatus: 'run' },
-  { id: 'P02', area: 'CELL', name: 'AP2', fieldV: 362.0, fanStatus: 'run' },
-  { id: 'P03', area: 'ARRAY', name: 'AP2', fieldV: 621.0, fanStatus: 'run' },
-  { id: 'P04', area: 'CF', name: 'API', fieldV: 574.0, fanStatus: 'run' },
-  { id: 'P05', area: 'ARRAY', name: 'API', fieldV: -277.0, fanStatus: 'fault' },
-  { id: 'P06', area: 'CELL', name: 'AP2', fieldV: 1124.0, fanStatus: 'stop' },
+const SEED: Array<{ id: string; area: string; name: string; fieldV: number; fanStatus: FanStatus; online: boolean }> = [
+  { id: 'P01', area: 'CELL', name: 'IN_CV', fieldV: -176.2, fanStatus: 'run', online: true },
+  { id: 'P02', area: 'CELL', name: 'AP2', fieldV: 362.0, fanStatus: 'run', online: true },
+  { id: 'P03', area: 'ARRAY', name: 'AP2', fieldV: 621.0, fanStatus: 'run', online: true },
+  { id: 'P04', area: 'CF', name: 'API', fieldV: 574.0, fanStatus: 'run', online: true },
+  { id: 'P05', area: 'ARRAY', name: 'API', fieldV: -277.0, fanStatus: 'fault', online: false },
+  { id: 'P06', area: 'CELL', name: 'AP2', fieldV: 1124.0, fanStatus: 'stop', online: true },
 ];
 
 const hhmmss = (d = new Date()): string => d.toLocaleTimeString('zh-CN', { hour12: false });
@@ -33,12 +33,14 @@ export class MockUpstreamClient implements UpstreamClient {
     this.tick += 1;
     const now = new Date().toISOString();
     const points: PointSnapshot[] = this.states.map((s, i) => {
-      const fieldV = Math.round((s.fieldV + Math.sin(this.tick / 2 + i) * 12) * 10) / 10;
+      const fieldV = s.online
+        ? Math.round((s.fieldV + Math.sin(this.tick / 2 + i) * 12) * 10) / 10
+        : 0;
       return {
         id: s.id, code: `SENSOR · FAN ${String(i + 1).padStart(2, '0')}`,
         area: s.area, name: s.name, fieldV,
         level: 0, levelLabel: '无', fanStatus: s.fanStatus, fanLabel: '',
-        online: true,
+        online: s.online,
         temperature: 28.2 + i * 0.3, humidity: 52.9 + i * 0.6,
         updatedAt: now,
       };

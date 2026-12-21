@@ -6,10 +6,11 @@ import type { SnapshotStore } from './SnapshotStore.js';
 import type { TrendBuffer } from './TrendBuffer.js';
 import { logger } from '../shared/logger.js';
 import { env } from '../config/env.js';
-import type { AlarmLevel, LevelConfig, PointSnapshot, ScreenSnapshot } from '../shared/types.js';
+import type { AlarmLevel, FanStatus, LevelConfig, PointSnapshot, ScreenSnapshot } from '../shared/types.js';
 
 const LEVEL_LABEL = ['无', '一级', '二级', '三级'];
-const FAN_LABEL = { run: '运行', stop: '停止', fault: '异常' } as const;
+/** 风机三态：run=报警运行（变红转动）/ stop=正常待机（不转）/ fault=无值停机（置灰） */
+const FAN_LABEL = { run: '运行', stop: '待机', fault: '停机' } as const;
 
 export function gradeByVoltage(v: number, levels: { level1: number; level2: number; level3: number }): AlarmLevel {
   const a = Math.abs(v);
@@ -50,11 +51,15 @@ export class SnapshotService {
       }
       const points: PointSnapshot[] = raw.points.map(p => {
         const level = gradeByVoltage(p.fieldV, channelLevels.get(p.id) ?? cfg.levels);
+        // 风机工况按当前静电压派生：无值/离线→停机置灰；报警→运行变红转动；正常→待机不转
+        const noValue = !p.online || p.fieldV == null || !Number.isFinite(p.fieldV);
+        const fanStatus: FanStatus = noValue ? 'fault' : level > 0 ? 'run' : 'stop';
         return {
           ...p,
           level,
           levelLabel: LEVEL_LABEL[level],
-          fanLabel: FAN_LABEL[p.fanStatus] ?? '未知',
+          fanStatus,
+          fanLabel: FAN_LABEL[fanStatus],
         };
       });
       // readings 只带显示名（非 deviceId），可能重名；按名索引判级所用的阈值配置，

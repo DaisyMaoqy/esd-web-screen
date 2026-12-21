@@ -23,7 +23,7 @@ export function FanControl({ point, authed, onNeedLogin, onNotify }: Props) {
     setBusy(true);
     try {
       const r = await api.commandFan(point.id, pending);
-      onNotify(`${point.area} · ${point.name} 风机已${pending === 'run' ? '启动' : '停止'}：${r.message}`);
+      onNotify(`${point.area} · ${point.name} 风机已${pending === 'run' ? '启动' : '切待机'}：${r.message}`);
     } catch (e) {
       onNotify(friendlyError(e));
     } finally {
@@ -38,8 +38,10 @@ export function FanControl({ point, authed, onNeedLogin, onNotify }: Props) {
       {!authed
         ? <span className="fc-readonly">只读 · 管理员可控制</span>
         : <>
-          <button className={`fc-btn ${point.fanStatus === 'run' ? 'active' : ''}`} disabled={busy} onClick={() => ask('run')}>▶ 运行</button>
-          <button className={`fc-btn ${point.fanStatus === 'stop' ? 'active' : ''}`} disabled={busy} onClick={() => ask('stop')}>■ 停止</button>
+          <button className={`fc-btn ${point.fanStatus === 'run' ? 'active' : ''}`}
+            disabled={busy || point.fanStatus === 'fault'} onClick={() => ask('run')}>▶ 运行</button>
+          <button className={`fc-btn ${point.fanStatus === 'stop' ? 'active' : ''}`}
+            disabled={busy || point.fanStatus === 'fault'} onClick={() => ask('stop')}>■ 待机</button>
         </>}
       {pending && (
         <div className="fc-confirm">

@@ -119,7 +119,7 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
                 </div>
                 <div className="mini-row">
                   <div className="mini-stat"><b>{fmtClock(point?.updatedAt ?? detail?.point.updatedAt)}</b><span>最后更新</span></div>
-                  <div className="mini-stat"><b style={{ color: point?.fanStatus === 'fault' ? '#ff6273' : undefined }}>{point?.fanLabel ?? '--'}</b><span>风机状态</span></div>
+                  <div className="mini-stat"><b style={{ color: point?.fanStatus === 'fault' ? '#94a3b8' : undefined }}>{point?.fanLabel ?? '--'}</b><span>风机状态</span></div>
                 </div>
               </div>
               <div className="storage-info">
