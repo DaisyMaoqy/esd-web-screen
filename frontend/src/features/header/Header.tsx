@@ -29,7 +29,7 @@ export function Header({ snapshot, conn, authed, role, onOpenConfig, onOpenLinks
     return () => window.clearInterval(t);
   }, []);
 
-  const label = conn === 'online' ? 'SYSTEM ONLINE · DATA SYNC' : conn === 'connecting' ? 'CONNECTING…' : 'OFFLINE · RECONNECTING';
+  const label = conn === 'online' ? '系统在线 · 数据同步' : conn === 'connecting' ? '连接中…' : '离线 · 正在重连';
   const isAdmin = role === 'admin';
   return (
     <div className="header">
