@@ -25,12 +25,31 @@ export function createApp(ctx: AppContext): Express {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(helmet({ contentSecurityPolicy: false }));
-  app.use(cors({
-    origin: env.corsOrigins,
+  /**
+   * 跨域策略（前端端口不固定，故做两层判断）：
+   *  1. 命中 CORS_ORIGIN 列表（逗号分隔，精确匹配）→ 放行；
+   *  2. Origin 与本次请求的 Host 相同 → 放行（等价同源，浏览器本就不需要 CORS，
+   *     但经过 nginx/网关反代时 `proxy_set_header Host $host` 保留的是前端地址，
+   *     所以端口从 8080 换成 10001 或其它值也无需改配置）。
+   * 其余来源一律拒绝。
+   */
+  const sameHost = (origin: string, host?: string): boolean => {
+    if (!host) return false;
+    try { return new URL(origin).host === host; } catch { return false; }
+  };
+  const corsOptions = (req: express.Request): cors.CorsOptions => ({
+    // 注意：这里必须回传 Origin 字符串本身（回 true 会让 cors 不发 ACAO，浏览器仍判定为不允许）
+    origin: (origin, cb) => {
+      if (!origin) return cb(null, false); // curl / 无 Origin 的请求：不需要 CORS 头
+      if (env.corsOrigins.includes(origin)) return cb(null, origin);
+      if (sameHost(origin, req.headers.host)) return cb(null, origin);
+      cb(null, false);
+    },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
-  }));
+  });
+  app.use((req, res, next) => cors(corsOptions(req))(req, res, next));
   app.use(express.json({ limit: '64kb' }));
   app.use(cookieParser());
   app.use(requestId);
