@@ -35,7 +35,6 @@ export function Header({ snapshot, conn, authed, role, onOpenConfig, onOpenLinks
     <div className="header">
       <div className="h-left">
         <div className="clock">{clock}</div>
-        <div className="badge">待处理 <b>{snapshot?.overview.pending ?? 0}</b></div>
       </div>
       <div className="title">中科飞龙（广州）静电监控系统<span /></div>
       <div className="h-right">
