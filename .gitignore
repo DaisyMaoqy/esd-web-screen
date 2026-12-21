@@ -5,15 +5,21 @@ build/
 *.tsbuildinfo
 coverage/
 
-# ---- 本地环境 / 密钥（.env.example 为模板，需提交） ----
+# ---- 本地环境 / 密钥（.env.example / .env.demo 为模板，需提交） ----
 .env
 .env.*
 !.env.example
+!dist-docker/.env.demo
 *.local
 *.log
+docs/
+
 
 # ---- 运行期数据（本地 memory 驱动 JSON、冒烟测试备份） ----
 backend/data/
+
+# ---- Docker 离线镜像包（体积大，本地交付物不入库；README 保留） ----
+dist-docker/*.tar
 
 # ---- 系统与编辑器 ----
 .DS_Store

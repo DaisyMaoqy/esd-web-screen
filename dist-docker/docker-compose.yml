@@ -1,0 +1,38 @@
+# ESD 网页大屏 — 离线镜像交付版 compose
+# 说明：本文件已移除 build 段，只加载 esd-web-screen-images.tar 中的预构建镜像，
+#       目标机无需源码、无需 Node、无需 npm。
+# 部署前先执行：copy .env.example .env  并填写其中的密钥与数据源参数。
+
+services:
+  frontend:
+    image: esd-web-screen-frontend:1.0.0
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  backend:
+    image: esd-web-screen-backend:1.0.0
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    volumes:
+      - esd-data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 15s
+
+volumes:
+  esd-data:
