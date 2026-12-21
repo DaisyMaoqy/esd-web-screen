@@ -12,7 +12,8 @@ const schema = z.object({
   VIEWER_USER: z.string().min(1).default('viewer'),
   VIEWER_PASSWORD: z.string().min(8, 'VIEWER_PASSWORD 至少 8 位').default('View@Screen2026'),
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET 至少 32 位'),
-  JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET 至少 32 位'),
+  /** 兼容旧配置保留：当前代码未使用（刷新令牌走随机串 + SHA256 存储），可选；若填写仍要求 ≥32 位 */
+  JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET 至少 32 位').optional(),
 
   UPSTREAM_MODE: z.enum(['mock', 'http']).default('mock'),
   UPSTREAM_BASE_URL: z.string().url().optional(),
