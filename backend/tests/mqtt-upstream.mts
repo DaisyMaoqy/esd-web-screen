@@ -24,6 +24,8 @@ Object.assign(process.env, {
   MQTT_VOLTAGE_SCALE: '1',
   MQTT_VOLTAGE_FIELD: 'elec',
   MQTT_IO_STALE_MS: '5000',
+  // 本脚本的模拟网关不实现 analogIoWrite，控制命令应走「超时未回执」分支，缩短等待即可
+  MQTT_COMMAND_TIMEOUT_MS: '600',
   LOG_LEVEL: 'error',
 });
 
@@ -162,7 +164,8 @@ const relayProbe = await client.testRelay({ enabled: true, host: '192.168.1.10',
 eq('链路探测可达', relayProbe.reachable, true);
 
 const blocked = await client.sendCommand('SN000001', 'run', { enabled: true, host: '192.168.1.10', port: 5000, slaveId: 1, doChannel: 1, reverseDirection: false });
-eq('风机控制被阻塞(协议未定)', blocked.accepted, false);
+eq('风机控制(网关未回执)被拒绝', blocked.accepted, false);
+eq('风机控制(网关未回执)提示超时', blocked.message.includes('未收到 analogIoWriteRet'), true);
 
 /* ---------- 6. 输出与清理 ---------- */
 let failed = 0;

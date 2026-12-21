@@ -80,10 +80,19 @@ const schema = z.object({
   MQTT_VOLTAGE_FIELD: z.enum(['elec', 'elecO', 'field']).default('elec'),
   /** 电压换算系数：第三方若以 kV 上报，填 1000 换算成 V（大屏阈值按 V 判级） */
   MQTT_VOLTAGE_SCALE: z.coerce.number().default(1),
+  /** 工艺参数落盘文件名（相对 DATA_DIR，也可写绝对路径）；MQTT 模式无参数接口，本地即权威源 */
+  MQTT_PARAMS_FILE: z.string().default('mqtt-params.json'),
   /** 一个点位超过该时长没有 SensorData 就判离线（ms） */
   MQTT_ONLINE_TIMEOUT_MS: z.coerce.number().int().min(5000).default(30000),
   /** AnalogIoState 每 200ms 上报，超过该时长没有新帧视为 IO 状态未知（ms） */
   MQTT_IO_STALE_MS: z.coerce.number().int().min(1000).default(5000),
+  /** 风机 DO 写命令等待设备回执 analogIoWriteRet 的超时（ms）：超时按「未执行」处理，
+   *  避免网关未实现该命令时大屏误报「已下发成功」 */
+  MQTT_COMMAND_TIMEOUT_MS: z.coerce.number().int().min(300).max(30000).default(3000),
+  /** 风机写 DO 的请求 msgType：第三方若要求别的命名，改这里即可，不用动代码 */
+  MQTT_CMD_WRITE_MSGTYPE: z.string().default('analogIoWrite'),
+  /** 对应的回执 msgType（设备发布到数据主题） */
+  MQTT_CMD_WRITE_ACK_MSGTYPE: z.string().default('analogIoWriteRet'),
 
   DB_DRIVER: z.enum(['postgres', 'memory']).default('memory'),
   DATABASE_URL: z.string().optional(),

@@ -1,5 +1,7 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
 import { env } from '../config/env.js';
 import { defaultUpstreamParams } from '../db/store.js';
 import { logger } from '../shared/logger.js';
@@ -8,8 +10,9 @@ import type {
   Reading, RelayConfig, UpstreamParams, UpstreamSnapshot,
 } from '../shared/types.js';
 import type {
-  CommandResult, FanCommand, HistoryQuery, ParamsWriteResult, RelayProbeResult, UpstreamClient,
+  CommandResult, FanCommand, HistoryQuery, ParamsWriteResult, RelayProbeResult, UpstreamClient, UpstreamDiagnostics,
 } from './UpstreamClient.js';
+import { coilAction } from './relayFrame.js';
 
 /**
  * 第三方 MQTT 上游适配器（方案文档：docs/第三方MQTT融合实施方案.md 阶段 1）。
@@ -23,10 +26,11 @@ import type {
  *   AnalogIoState         → 四路 DO 真实开关状态（每 200ms），风机真实工况的唯一依据
  *   analogIoBindingsRet   → DO 通道与传感器编号的绑定关系（大屏主动查询后才回）
  *   sensorConfigRet       → 传感器配置（取名称/线体，帮助点位命名）
- * 命令主题（默认 esd/sensor/command）用于发布 analogIoBindingsGet / sensorConfigGet。
+ * 命令主题（默认 esd/sensor/command）用于发布 analogIoBindingsGet / sensorConfigGet / analogIoWrite。
  *
- * 风机控制的硬阻塞：第三方协议里没有「写 DO」命令，设备端虽支持但 msgType 与 payload 未提供，
- * 所以 sendCommand 现在一律返回 accepted=false 并给出明确原因，等协议确认后只改这一个方法。
+ * 风机控制：第三方协议原稿没有「写 DO」命令，本系统按同族命名自定 analogIoWrite → analogIoWriteRet
+ * （完整约定见 docs/风机DO写命令协议-v1.md）：发布后等待回执，超时/拒绝一律返回 accepted=false，
+ * 真值仍以设备 200ms 的 AnalogIoState 回传为准，绝不在本地假装写过。
  */
 
 type AnyObj = Record<string, any>;
@@ -109,12 +113,22 @@ export class MqttUpstreamClient implements UpstreamClient {
   private offlineEvents: OfflineEvent[] = [];
 
   private params: UpstreamParams = defaultUpstreamParams();
+  /** 联调诊断：收到的报文类型计数与最后一条时间（判断"到底有没有数据进来"） */
+  private messageCounts = new Map<string, number>();
+  private lastMessageAt: number | null = null;
+  /** 工艺参数落盘位置：DATA_DIR 下的 JSON（MQTT 协议无参数接口，本地即权威源，重启不丢） */
+  private readonly paramsFile = isAbsolute(env.MQTT_PARAMS_FILE)
+    ? env.MQTT_PARAMS_FILE
+    : join(env.DATA_DIR, env.MQTT_PARAMS_FILE);
   private bindingsTimer?: NodeJS.Timeout;
+  /** 等回执的命令：key = requestId，收到 analogIoWriteRet 时 resolve */
+  private pendingAcks = new Map<string, (ack: AnyObj) => void>();
   private seq = 0;
 
   constructor() {
     const url = env.MQTT_URL;
     if (!url) throw new Error('UPSTREAM_MODE=mqtt 但 MQTT_URL 未配置');
+    this.params = this.loadParams();
     this.client = mqtt.connect(url, {
       username: env.MQTT_USERNAME || undefined,
       password: env.MQTT_PASSWORD || undefined,
@@ -183,6 +197,11 @@ export class MqttUpstreamClient implements UpstreamClient {
     this.client.publish(env.MQTT_TOPIC_COMMAND, JSON.stringify(body), { qos: env.MQTT_QOS as 0 | 1 | 2 });
   }
 
+  private countMessage(type: string): void {
+    this.messageCounts.set(type, (this.messageCounts.get(type) ?? 0) + 1);
+    this.lastMessageAt = Date.now();
+  }
+
   /* ===================== 报文入口 ===================== */
 
   private onPayload(payload: Buffer): void {
@@ -190,10 +209,17 @@ export class MqttUpstreamClient implements UpstreamClient {
     try {
       msg = obj(JSON.parse(payload.toString('utf8')));
     } catch {
+      this.countMessage('非JSON报文');
       logger.warn('mqtt_payload_not_json', { bytes: payload.length });
       return;
     }
     const type = str(msg.msgType, '');
+    this.countMessage(type || '无msgType');
+    // 回执类型可由环境变量改名（第三方若用别的 msgType，改配置即可）
+    if (type === env.MQTT_CMD_WRITE_ACK_MSGTYPE) {
+      this.resolveAck(msg);
+      return;
+    }
     switch (type) {
       case 'SensorData': this.ingestSensorData(msg); break;
       case 'SensorStat': this.ingestSensorStat(msg); break;
@@ -379,6 +405,48 @@ export class MqttUpstreamClient implements UpstreamClient {
     return io.do[target.channel - 1] ? 'run' : 'stop';
   }
 
+  /* ===================== 工艺参数持久化（DATA_DIR） ===================== */
+
+  /**
+   * 启动加载：DATA_DIR 下的 JSON 是本模式唯一权威源。
+   * 文件缺失 → 用默认种子建盘；文件损坏 → 记警告回落种子（服务照常起，不让坏文件带歪阈值）。
+   */
+  private loadParams(): UpstreamParams {
+    if (!existsSync(this.paramsFile)) {
+      const seed = defaultUpstreamParams();
+      this.persistParams(seed);
+      logger.info('mqtt_params_seeded', { file: this.paramsFile, version: seed.version });
+      return seed;
+    }
+    try {
+      const raw = JSON.parse(readFileSync(this.paramsFile, 'utf8')) as UpstreamParams;
+      if (!raw?.global?.levels || !Array.isArray(raw.links) || !Array.isArray(raw.areas) || !Array.isArray(raw.fans)) {
+        throw new Error('结构不完整（缺少 global.levels / links / areas / fans）');
+      }
+      logger.info('mqtt_params_loaded', {
+        file: this.paramsFile, version: raw.version,
+        levels: raw.global.levels, links: raw.links.length, fans: raw.fans.length,
+      });
+      return structuredClone(raw);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      logger.error('mqtt_params_load_failed', { file: this.paramsFile, message: msg, hint: '已回落默认种子，修改配置后会自动覆盖该文件' });
+      return defaultUpstreamParams();
+    }
+  }
+
+  /** 原子写：先写 .tmp 再 rename，避免断电/并发下留下半截 JSON 把下次启动带崩 */
+  private persistParams(p: UpstreamParams): void {
+    try {
+      mkdirSync(dirname(this.paramsFile), { recursive: true });
+      const tmp = `${this.paramsFile}.tmp`;
+      writeFileSync(tmp, JSON.stringify(p, null, 2), 'utf8');
+      renameSync(tmp, this.paramsFile);
+    } catch (err) {
+      logger.error('mqtt_params_persist_failed', { file: this.paramsFile, message: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
   /* ===================== UpstreamClient 契约 ===================== */
 
   async fetchSnapshot(): Promise<UpstreamSnapshot> {
@@ -421,32 +489,133 @@ export class MqttUpstreamClient implements UpstreamClient {
     return rows.slice(-Math.max(1, q.limit)).map(r => ({ ...r, level: grade(r.v, this.params.global.levels) }));
   }
 
-  /** 工艺参数：第三方 MQTT 协议无参数接口，内存维护一份（以默认种子起步），写操作即时生效 */
+  /** 工艺参数：MQTT 协议无参数接口，权威源是本机 DATA_DIR 的 JSON（见 loadParams/persistParams） */
   async fetchParams(): Promise<UpstreamParams> {
     return structuredClone(this.params);
   }
 
   async saveParams(p: UpstreamParams): Promise<ParamsWriteResult> {
     this.params = structuredClone(p);
-    logger.info('mqtt_params_saved_in_memory', {
-      version: p.version, links: p.links.length, fans: p.fans.length,
-      hint: 'MQTT 协议无参数接口，参数仅存活于进程内存，重启回落默认种子',
+    this.persistParams(this.params);
+    logger.info('mqtt_params_saved', {
+      file: this.paramsFile, version: p.version, links: p.links.length, fans: p.fans.length,
     });
-    return { accepted: true, message: `参数已保存（MQTT 模式为进程内存，v${p.version}）` };
+    return { accepted: true, message: `参数已保存至本机 DATA_DIR（v${p.version}）` };
   }
 
   /**
-   * 风机控制：第三方协议里没有写 DO 的命令，msgType/payload 尚未提供。
-   * 协议确认后只需在这里组装并 publish 到 env.MQTT_TOPIC_COMMAND，其余业务层无需改动。
+   * 风机控制：发布 analogIoWrite，等设备回 analogIoWriteRet（协议约定见 docs/风机DO写命令协议-v1.md）。
+   *
+   * 三种结果都不含糊：
+   *   收到 success=true      → accepted，业务层记录审计并让大屏乐观切状态（随后被 AnalogIoState 校正）
+   *   收到 success=false     → accepted=false，把设备给的 error 原样带出去
+   *   超时（默认 3s）无回执 → accepted=false，明确写「网关可能未实现该命令」，不假装成功
    */
   async sendCommand(pointId: string, command: FanCommand, relay: RelayConfig): Promise<CommandResult> {
-    logger.warn('mqtt_command_blocked', {
-      pointId, command, doChannel: relay.doChannel,
-      reason: 'third-party DO write command not provided',
+    if (!this.client || !this.connected) {
+      return { accepted: false, message: 'MQTT 未连接，风机控制命令未下发' };
+    }
+    if (!relay.host) {
+      return { accepted: false, message: `点位 ${pointId} 未配置串口服务器 IP，无法下发 DO 写命令` };
+    }
+
+    // reverseDirection 在这里消费：风机接常闭触点时，"开"对应断开帧
+    const action = coilAction(command, relay);
+    const value = action === 'close';
+    const requestId = `req-fan-${pointId}-${Date.now().toString(36)}-${++this.seq}`;
+    const frame: AnyObj = {
+      msgType: env.MQTT_CMD_WRITE_MSGTYPE,
+      machineId: env.MQTT_MACHINE_ID,
+      requestId,
+      datetime: new Date().toISOString(),
+      data: [{
+        ip: relay.host,
+        port: relay.port,
+        slaveId: relay.slaveId,
+        channel: relay.doChannel,
+        value,
+        action,
+      }],
+    };
+
+    const ack = await this.publishAndWaitAck(requestId, frame);
+    const doState = value ? '闭合' : '断开';
+    const target = `DO${relay.doChannel}（${relay.host}:${relay.port} 从站 ${relay.slaveId}）`;
+
+    if (!ack) {
+      logger.warn('mqtt_command_timeout', {
+        pointId, command, requestId, channel: relay.doChannel, value, timeoutMs: env.MQTT_COMMAND_TIMEOUT_MS,
+        hint: '已发布 analogIoWrite 但未收到 analogIoWriteRet，网关可能未实现该命令',
+      });
+      return {
+        accepted: false,
+        message: `已发布 ${target} ${doState} 命令，但 ${env.MQTT_COMMAND_TIMEOUT_MS}ms 内未收到 analogIoWriteRet 回执；`
+          + '设备状态仍以 DO 回传为准，请确认网关已实现该命令（docs/风机DO写命令协议-v1.md）',
+      };
+    }
+
+    if (ack.success === false) {
+      const error = str(ack.error, '') || '未说明原因';
+      logger.warn('mqtt_command_rejected', { pointId, command, requestId, error });
+      return { accepted: false, message: `设备拒绝 ${target} ${doState}：${error}` };
+    }
+
+    logger.info('mqtt_command_accepted', { pointId, command, requestId, target, value });
+    return { accepted: true, message: `已下发 ${target} ${doState}，设备已回执` };
+  }
+
+  /** 发布并等待同 requestId 的回执；超时返回 null（定时器 unref，不拖住进程退出） */
+  private publishAndWaitAck(requestId: string, frame: AnyObj): Promise<AnyObj | null> {
+    return new Promise<AnyObj | null>(resolve => {
+      const done = (ack: AnyObj | null): void => {
+        clearTimeout(timer);
+        this.pendingAcks.delete(requestId);
+        resolve(ack);
+      };
+      const timer = setTimeout(() => done(null), env.MQTT_COMMAND_TIMEOUT_MS);
+      timer.unref?.();
+      this.pendingAcks.set(requestId, ack => done(ack));
+      this.publish(frame);
     });
+  }
+
+  private resolveAck(m: AnyObj): void {
+    const requestId = str(m.requestId, '');
+    const cb = requestId ? this.pendingAcks.get(requestId) : undefined;
+    if (!cb) {
+      logger.warn('mqtt_ack_unmatched', { requestId, hint: '收到未匹配到本地请求的 analogIoWriteRet' });
+      return;
+    }
+    cb(m);
+  }
+
+  /**
+   * 现场联调诊断（/api/v1/ready 的 upstreamDetail）：
+   * 一条 curl 就能回答「Broker 通没通、报文有没有进来、设备在不在线、绑定关系有没有拿到」。
+   */
+  diagnostics(): UpstreamDiagnostics {
+    const now = Date.now();
+    let online = 0;
+    for (const p of this.latest.values()) {
+      const fresh = now - (this.lastSeen.get(p.id) ?? 0) <= env.MQTT_ONLINE_TIMEOUT_MS;
+      const stat = this.statState.get(p.id);
+      const statOk = !stat || (!OFFLINE_CODES.has(stat.code) && !OFFLINE_NAMES.has(stat.name));
+      if (this.connected && p.online && fresh && statOk) online++;
+    }
+    const ioDevices = [...this.ioStates.values()].map(io => ({
+      ip: io.ip, port: io.port, connected: io.connected,
+      ageMs: now - io.ts, do: io.do,
+    }));
     return {
-      accepted: false,
-      message: '第三方尚未提供 DO 写命令格式（msgType / payload），风机控制暂不可用；请先完成协议确认',
+      // 抹掉账号口令，避免诊断接口把 Broker 凭据吐出来
+      broker: (env.MQTT_URL ?? '').replace(/\/\/[^@/]*@/, '//***@'),
+      connected: this.connected,
+      messageCounts: Object.fromEntries(this.messageCounts),
+      lastMessageAt: this.lastMessageAt ? new Date(this.lastMessageAt).toISOString() : null,
+      lastMessageAgoMs: this.lastMessageAt ? now - this.lastMessageAt : null,
+      sensors: { total: this.latest.size, online, offline: this.latest.size - online },
+      ioDevices,
+      bindingChannels: [...this.bindings.values()].reduce((n, m) => n + m.size, 0),
     };
   }
 
@@ -471,6 +640,9 @@ export class MqttUpstreamClient implements UpstreamClient {
   async close(): Promise<void> {
     if (this.bindingsTimer) clearInterval(this.bindingsTimer);
     this.bindingsTimer = undefined;
+    // 未等到回执的命令在退出时一并收尾，避免调用方永久 pending
+    for (const cb of [...this.pendingAcks.values()]) cb({ success: false, error: '服务退出，命令未确认' });
+    this.pendingAcks.clear();
     const c = this.client;
     this.client = null;
     if (!c) return;

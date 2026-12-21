@@ -21,6 +21,24 @@ export interface RelayProbeResult {
   message: string;
 }
 
+/** 现场联调诊断：推模式（MQTT）下连接与设备在线摘要，挂在 /api/v1/ready 的 upstreamDetail */
+export interface UpstreamDiagnostics {
+  /** Broker 地址（已抹掉账号口令） */
+  broker: string;
+  /** MQTT 连接是否处于已连接状态 */
+  connected: boolean;
+  /** 收到过的报文类型与条数（判断到底有没有数据进来） */
+  messageCounts: Record<string, number>;
+  /** 最近一条报文的时间与距今秒数 */
+  lastMessageAt: string | null;
+  lastMessageAgoMs: number | null;
+  sensors: { total: number; online: number; offline: number };
+  /** 模拟 IO / 串口服务器：connected 来自设备自报，ageMs 用于判断帧是否还在刷新 */
+  ioDevices: Array<{ ip: string; port: number; connected: boolean; ageMs: number | null; do: boolean[] }>;
+  /** DO ↔ 传感器绑定通道数 */
+  bindingChannels: number;
+}
+
 export interface ParamsWriteResult {
   accepted: boolean;
   message: string;
@@ -42,4 +60,6 @@ export interface UpstreamClient {
   testRelay(relay: RelayConfig): Promise<RelayProbeResult>;
   /** 可选：进程退出前释放长连接（MQTT 等推模式适配器实现；mock/http 无需实现） */
   close?(): Promise<void>;
+  /** 可选：现场联调诊断摘要（仅 mqtt 实现，挂在 /ready 的 upstreamDetail） */
+  diagnostics?(): UpstreamDiagnostics;
 }

@@ -12,6 +12,8 @@ export function healthRoutes(ctx: AppContext): Router {
       await ctx.store.ping();
       const s = ctx.snapshots.status();
       const ready = s.ready;
+      // 推模式适配器（MQTT）可提供连接与设备在线摘要，供现场联调「一条 curl 看是否打通」
+      const upstreamDetail = ctx.upstream.diagnostics?.() ?? undefined;
       res.status(ready ? 200 : 503).json({
         code: ready ? 0 : 503,
         message: ready ? 'ready' : 'waiting_for_first_snapshot',
@@ -21,6 +23,7 @@ export function healthRoutes(ctx: AppContext): Router {
           upstream: ctx.upstream.name,
           driver: ctx.store.constructor.name,
           authMode: env.AUTH_MODE,
+          ...(upstreamDetail ? { upstreamDetail } : {}),
         },
         requestId: res.locals.requestId,
       });

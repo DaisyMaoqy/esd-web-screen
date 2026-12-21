@@ -102,7 +102,8 @@ export class FanService {
     }
     if (!result.accepted) {
       await this.audit(pointId, command, source, operator, 'rejected', result.message);
-      throw conflict(`第三方拒绝控制命令：${result.message}`);
+      // 「拒绝」与「未确认」要区分：MQTT 网关未回执时 message 已自带原因，这里不预设结论
+      throw conflict(`风机控制未执行：${result.message}`);
     }
     await this.audit(pointId, command, source, operator, 'accepted', result.message);
     this.ctx.snapshotService.applyFanStatus(pointId, command);

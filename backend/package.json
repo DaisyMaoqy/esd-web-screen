@@ -2,6 +2,9 @@
   "name": "esd-web-screen-backend",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "type": "module",
   "description": "静电监控网页大屏 API：第三方接口汇聚 + REST + SSE + 风机控制",
   "scripts": {
@@ -11,7 +14,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "smoke": "node tests/smoke.mjs",
     "test:mqtt": "tsx tests/mqtt-upstream.mts",
-    "test:mqtt:e2e": "tsx tests/mqtt-e2e.mts"
+    "test:mqtt:e2e": "tsx tests/mqtt-e2e.mts",
+    "test:mqtt:params": "tsx tests/mqtt-params.mts",
+    "test:mqtt:command": "tsx tests/mqtt-command.mts",
+    "probe:mqtt": "tsx tools/mqtt-probe.mts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",
