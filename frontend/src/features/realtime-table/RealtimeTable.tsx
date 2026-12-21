@@ -8,7 +8,7 @@ export function RealtimeTable({ snapshot }: Props) {
   const cfg = snapshot?.legend ?? { level1: 500, level2: 1000, level3: 1500 };
   return (
     <div className="panel tbl-panel">
-      <div className="p-head"><span className="tri" /><h2>实时点位静电数据</h2><span className="en">数据实时刷新 · 保留最近 12 条</span></div>
+      <div className="p-head"><span className="tri" /><h2>实时点位静电数据</h2><span className="en">数据实时刷新 · 每个点位显示最新一条</span></div>
       <div className="tbl-wrap">
         <table>
           <thead><tr><th>厂区</th><th>点位名称</th><th>静电电压(V)</th><th>状态</th><th>温湿度</th><th>时间</th></tr></thead>

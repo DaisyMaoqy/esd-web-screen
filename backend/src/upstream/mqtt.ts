@@ -108,7 +108,8 @@ export class MqttUpstreamClient implements UpstreamClient {
   /** DO 绑定关系：key = `${ip}:${port}`，channel(1~4) → sensorNumber */
   private bindings = new Map<string, Map<number, string>>();
 
-  private readings: Reading[] = [];
+  /** 实时点位表：每个传感器只保留最新一条读数（key = sensorNumber，Map 天然去重） */
+  private readings = new Map<string, Reading>();
   private history = new Map<string, HistoryRow[]>();
   private offlineEvents: OfflineEvent[] = [];
 
@@ -273,8 +274,9 @@ export class MqttUpstreamClient implements UpstreamClient {
     this.latest.set(sensorNumber, point);
     this.lastSeen.set(sensorNumber, now);
 
-    // 实时表格：最新一条在最前，保留有限条数（SnapshotService 还会再取前 12 条）
-    this.readings.unshift({
+    // 实时点位表：同一传感器每帧都覆盖为最新一条（只显示一行），delete+set 让它排到 Map 末尾（最新）
+    this.readings.delete(sensorNumber);
+    this.readings.set(sensorNumber, {
       id: `${sensorNumber}-${now}-${++this.seq}`,
       area: point.area,
       point: name,
@@ -284,7 +286,8 @@ export class MqttUpstreamClient implements UpstreamClient {
       humidity: point.humidity === null ? '--' : `${point.humidity.toFixed(1)}%`,
       time: hhmmss(new Date(now)),
     });
-    if (this.readings.length > 60) this.readings.length = 60;
+    // 传感器数量上限保护（正常现场远小于此值）
+    if (this.readings.size > 200) this.readings.delete(this.readings.keys().next().value as string);
 
     // 历史回放：第三方不存历史，这里自攒环形缓冲（重启即清）
     if (Number.isFinite(fieldV) && online) {
@@ -465,7 +468,8 @@ export class MqttUpstreamClient implements UpstreamClient {
     });
     return {
       points,
-      readings: this.readings.slice(0, 12),
+      // 每个点位一条最新读数；Map 末尾最新，倒序后最新的在最前
+      readings: [...this.readings.values()].reverse().slice(0, 12),
       offlineEvents: this.offlineEvents.slice(0, 12),
       overview: {
         networkStatus: this.connected ? '监测网络运行正常' : 'MQTT 连接中断，正在重连',

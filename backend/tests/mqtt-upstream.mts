@@ -113,6 +113,9 @@ for (const m of [
   sensorData('SN000099', 500),
 ]) device.publish(DATA_TOPIC, JSON.stringify(m));
 
+// 同一传感器重复上报：实时点位表只保留该点位最新一条，不应产生重复行
+device.publish(DATA_TOPIC, JSON.stringify(sensorData('SN000003', 720)));
+
 device.publish(DATA_TOPIC, JSON.stringify({
   msgType: 'AnalogIoState', machineId: 'machine-001', datetime: now,
   data: [
@@ -149,7 +152,8 @@ eq('SN099 风机(IO设备未连接)', byId.get('SN000099')?.fanStatus, 'fault');
 eq('SN3 在线(已收到离线状态)', byId.get('SN000003')?.online, false);
 eq('离线事件条数', snap.offlineEvents.length, 1);
 eq('离线事件状态名', snap.offlineEvents[0]?.status, 'ComDisconnect');
-eq('实时表格条数(≤12)', snap.readings.length <= 12, true);
+eq('实时表格每点位一条', snap.readings.length, 6);
+eq('实时表格无重复点位', new Set(snap.readings.map(r => r.point)).size, snap.readings.length);
 eq('网络状态', snap.overview?.networkStatus, '监测网络运行正常');
 
 const hist = await client.fetchHistory({
