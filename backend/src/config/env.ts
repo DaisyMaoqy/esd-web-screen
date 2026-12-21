@@ -94,10 +94,14 @@ const schema = z.object({
   /** 对应的回执 msgType（设备发布到数据主题） */
   MQTT_CMD_WRITE_ACK_MSGTYPE: z.string().default('analogIoWriteRet'),
 
-  DB_DRIVER: z.enum(['postgres', 'memory']).default('memory'),
+  DB_DRIVER: z.enum(['postgres', 'mysql', 'memory']).default('memory'),
+  /** 连接串：mysql://user:pass@host:3306/db（驱动选 mysql 时必须是 mysql:// 前缀） */
   DATABASE_URL: z.string().optional(),
   DB_SSL: z.enum(['true', 'false']).default('false'),
-  DATA_DIR: z.string().default('/app/data'),
+  /** 数据目录：用户/告警/审计/链路配置/工艺参数都落这里。相对路径按进程工作目录解析；
+   *  默认 ./data —— 容器内工作目录是 /app，等价于原来的 /app/data（与 compose 数据卷一致），
+   *  同时让「源码直跑」无需 root 也能建目录 */
+  DATA_DIR: z.string().default('./data'),
 }).superRefine((v, ctx) => {
   // jwt 模式才需要库内账号口令与签名密钥；static 模式不读它们，避免无用配置卡住启动
   if (v.AUTH_MODE === 'jwt') {
@@ -123,6 +127,13 @@ const schema = z.object({
   }
   if (v.DB_DRIVER === 'postgres' && !v.DATABASE_URL) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['DATABASE_URL'], message: 'postgres 驱动必须配置 DATABASE_URL' });
+  }
+  if (v.DB_DRIVER === 'mysql') {
+    if (!v.DATABASE_URL) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['DATABASE_URL'], message: 'mysql 驱动必须配置 DATABASE_URL（如 mysql://user:pass@10.0.0.5:3306/esd_screen）' });
+    } else if (!v.DATABASE_URL.startsWith('mysql://')) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['DATABASE_URL'], message: 'DB_DRIVER=mysql 时 DATABASE_URL 必须以 mysql:// 开头，不能填 postgresql:// 串' });
+    }
   }
   if (v.NODE_ENV === 'production' && v.CORS_ORIGIN.includes('*')) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['CORS_ORIGIN'], message: '生产环境禁止通配符 CORS' });

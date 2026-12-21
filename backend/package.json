@@ -17,7 +17,8 @@
     "test:mqtt:e2e": "tsx tests/mqtt-e2e.mts",
     "test:mqtt:params": "tsx tests/mqtt-params.mts",
     "test:mqtt:command": "tsx tests/mqtt-command.mts",
-    "probe:mqtt": "tsx tools/mqtt-probe.mts"
+    "probe:mqtt": "tsx tools/mqtt-probe.mts",
+    "test:mysql": "tsx tests/mysql-store.mts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",
@@ -27,6 +28,7 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "mqtt": "^5.18.0",
+    "mysql2": "^3.27.0",
     "pg": "^8.13.1",
     "zod": "^3.24.1"
   },
