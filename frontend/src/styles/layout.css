@@ -37,7 +37,7 @@
 /* 按需求在原 max(33%,290px) 基础上高度再减三分之一 → 22%/193px，两表宽度比改 6:4。
    代价：原「12 行不被裁」口径不再成立（1080p 约容 7 行）；当前数据为 6 行仍有余量，
    若接入更多在线点位，需恢复比例或改为表内滚动 */
-.bottom{height:max(22%,193px);flex:none;display:grid;grid-template-columns:6fr 4fr;gap:10px;min-height:0}
+.bottom{height:max(22%,193px);flex:none;display:grid;grid-template-columns:minmax(0,6fr) minmax(0,4fr);gap:10px;min-height:0}
 .tbl-panel{display:flex;flex-direction:column;min-height:0}
 /* ⑦ 报备：行高上限 27→24（本轮保持不动）；本轮再把上下内边距 2/4→0 让出 6px，行高与 overflow:hidden 不变 */
 .tbl-wrap{flex:1;min-height:0;overflow:hidden;padding:0 12px}
