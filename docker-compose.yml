@@ -6,6 +6,9 @@ services:
     image: esd-web-screen-frontend:1.0.0
     container_name: esd-screen-nginx
     restart: unless-stopped
+    environment:
+      # 前端镜像内 nginx 反代目标（默认指向本 compose 的 backend 服务）
+      API_UPSTREAM: ${API_UPSTREAM:-backend:3000}
     ports:
       - "${HTTP_PORT:-8080}:80"
     depends_on:

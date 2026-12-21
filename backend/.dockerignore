@@ -1,0 +1,11 @@
+# 构建上下文裁剪：镜像里只需要 package*.json / tsconfig.json / src
+node_modules
+dist
+data
+.env
+.env.*
+!.env.example
+tests
+.tmp-*
+*.log
+README.md
