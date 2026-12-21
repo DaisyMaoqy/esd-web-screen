@@ -3,7 +3,6 @@ import { useScreenData } from './core/useSnapshot.js';
 import { api, friendlyError, getAccessToken, getRole, onAuthChange } from './api/client.js';
 import type { UserRole } from './types/domain.js';
 import { Header } from './features/header/Header.js';
-import { Legend } from './features/legend/Legend.js';
 import { OverviewPanel } from './features/overview/Overview.js';
 import { PointCards } from './features/point-cards/PointCards.js';
 import { RealtimeTable } from './features/realtime-table/RealtimeTable.js';
@@ -43,9 +42,8 @@ export default function App() {
         onOpenConfig={() => setConfigOpen(true)} onOpenLinks={() => setLinksOpen(true)}
         onOpenUsers={() => setUsersOpen(true)} onOpenAlarms={() => setAlarmsOpen(true)}
         onOpenLogin={() => setLoginOpen(true)} onLogout={() => void logout()} />
-      <Legend snapshot={snapshot} />
       <div className="main">
-        <OverviewPanel overview={snapshot?.overview} refreshSeconds={snapshot?.overview.refreshSeconds} />
+        <OverviewPanel overview={snapshot?.overview} />
         <PointCards snapshot={snapshot} authed={isAdmin} onNeedLogin={() => setLoginOpen(true)}
           onNotify={pushNotice} onOpenDetail={setDetailPointId} />
       </div>

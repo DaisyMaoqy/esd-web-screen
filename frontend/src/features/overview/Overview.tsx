@@ -1,7 +1,7 @@
 import type { Overview } from '../../types/domain.js';
 import { peakVText } from '../../core/format.js';
 
-interface Props { overview?: Overview; refreshSeconds?: number }
+interface Props { overview?: Overview }
 
 const ICONS = {
   cloud: <svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .4-8A6 6 0 0 0 6 10a4 4 0 0 0 1 8z" /></svg>,
@@ -30,7 +30,7 @@ function Kpi({ tone, icon, value, label }: {
  * 左列：实时概况 + 静电报警统计，布局与口径对齐 esd-screen-monitor 的
  * col-left.html / kpi.js（在线传感器、离线、接入点位、在线率 + 两条细条；一/二/三级报警、峰值(V)）。
  */
-export function OverviewPanel({ overview, refreshSeconds = 6 }: Props) {
+export function OverviewPanel({ overview }: Props) {
   const o = overview;
   const total = o?.totalPoints ?? 0;
   const onlineRateText = o && total > 0 ? `${o.onlineRate.toFixed(2)}%` : '--';
@@ -54,7 +54,6 @@ export function OverviewPanel({ overview, refreshSeconds = 6 }: Props) {
               <div className="gls-bar"><span style={{ width: `${o?.normalRate ?? 0}%` }} /></div>
               <span className="gls-val">{normalRateText}</span></div>
           </div>
-          <div className="side-foot">数据实时刷新 · <b>{refreshSeconds} s</b><br />{o?.networkStatus ?? '等待数据源接入'}</div>
         </div>
       </div>
 
