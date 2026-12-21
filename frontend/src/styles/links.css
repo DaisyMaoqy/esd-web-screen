@@ -53,3 +53,34 @@
 .lk-head-add{padding:var(--sp-1) var(--sp-3);font-size:var(--fs-sm);border:1px dashed var(--line-2);border-radius:var(--r-sm);white-space:nowrap}
 .lk-add-slave{align-self:flex-start;padding:var(--sp-1) var(--sp-4);border-style:dashed}
 .lk-empty{text-align:center;color:var(--muted);padding:40px 0;font-size:var(--fs-sm)}
+
+/* ===== 实时数据（MQTT）只读区块：链路配置 / 厂区管理 / 继电器状态共用 ===== */
+.lk-live{border:1px solid rgba(var(--ok-rgb),.35);border-radius:var(--r-md);background:rgba(6,30,44,.55);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.lk-live-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lk-live-title{color:var(--ok);font-size:var(--fs-sm);font-weight:600}
+.lk-live-sub{color:var(--muted);font-size:var(--fs-xs)}
+.lk-live-ts{margin-left:auto;color:var(--text-faint);font-size:var(--fs-xs)}
+.lk-live-empty{color:var(--muted);font-size:var(--fs-xs);padding:4px 0}
+.lk-live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;background:#5c6b7d}
+.lk-live-dot.on{background:var(--ok);box-shadow:0 0 6px rgba(var(--ok-rgb),.85)}
+.lk-live-dot.off{background:var(--off);opacity:.7}
+.lk-live-badge{font-size:var(--fs-xs);padding:1px 8px;border-radius:3px;border:1px solid rgba(123,147,173,.4);color:var(--text-dim);white-space:nowrap}
+.lk-live-badge.ok{color:var(--ok);border-color:rgba(var(--ok-rgb),.55);background:rgba(var(--ok-rgb),.08)}
+.lk-live-badge.bad{color:var(--off);border-color:rgba(var(--off-rgb),.45)}
+.lk-live-link{border:1px solid rgba(var(--line-rgb),.2);border-radius:var(--r-sm);background:rgba(8,28,56,.45);padding:7px 9px;display:flex;flex-direction:column;gap:6px}
+.lk-live-link-head{display:flex;align-items:center;gap:8px}
+.lk-live-addr{color:var(--cyan);font-weight:600;font-size:var(--fs-sm);font-family:var(--font-mono,monospace)}
+.lk-live-sensors{display:flex;flex-direction:column;gap:5px;padding-left:6px;border-left:2px solid rgba(var(--line-rgb),.16)}
+.lk-live-sensor{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:var(--fs-xs);color:var(--text-soft);background:rgba(10,30,53,.6);border-radius:3px;padding:4px 8px}
+.lk-live-sensor.off{opacity:.6}
+.lk-live-name{color:var(--text-strong);font-weight:600;font-size:var(--fs-sm);min-width:24px}
+.lk-live-id{color:var(--cyan);font-family:var(--font-mono,monospace)}
+.lk-live-kv{color:var(--text-faint);white-space:nowrap}
+.lk-live-kv b{color:var(--text);font-weight:500;margin-left:4px}
+.lk-live-age{margin-left:auto;color:var(--muted);white-space:nowrap}
+.lk-live-areas{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lk-live-areas.in-areas{padding:6px 8px;border:1px dashed rgba(var(--ok-rgb),.35);border-radius:var(--r-sm);background:rgba(6,30,44,.4)}
+.lk-live-areas-title{color:var(--text-accent);font-size:var(--fs-xs);font-weight:600}
+.lk-live-chip{font-size:var(--fs-xs);padding:2px 8px;border-radius:10px;border:1px solid rgba(var(--line-rgb),.3);color:var(--text-soft);white-space:nowrap}
+.lk-live-chip.ok{border-color:rgba(var(--ok-rgb),.5);color:var(--ok)}
+.lk-live-chip.bad{border-color:rgba(var(--off-rgb),.4);color:var(--off)}

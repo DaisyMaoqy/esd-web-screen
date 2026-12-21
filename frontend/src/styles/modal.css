@@ -63,3 +63,24 @@
 /* 全局提示条 */
 .alert-toast{position:fixed;top:66px;right:20px;z-index:30;max-width:420px;display:flex;align-items:center;gap:12px;padding:10px 14px;background:rgba(8,30,58,.96);border:1px solid rgba(255,138,43,.7);color:#ffd9a8;font-size:var(--fs-sm);box-shadow:0 0 20px rgba(255,138,43,.25)}
 .alert-toast button{margin-left:auto;background:none;border:none;color:#ffd9a8;cursor:pointer}
+
+/* ===== 继电器实时状态（MQTT，只读） ===== */
+.cfg-live{border:1px solid rgba(var(--ok-rgb),.3);border-radius:var(--r-sm);background:rgba(6,30,44,.5);padding:8px 10px;display:flex;flex-direction:column;gap:7px}
+.cfg-live-head{display:flex;align-items:center;gap:8px}
+.cfg-live-title{color:var(--ok);font-size:var(--fs-xs);font-weight:600}
+.cfg-live-ts{margin-left:auto;color:var(--text-faint);font-size:var(--fs-xs)}
+.cfg-live-empty{color:var(--muted);font-size:var(--fs-xs)}
+.cfg-live-io{border:1px solid rgba(var(--line-rgb),.2);border-radius:3px;background:rgba(8,28,56,.45);padding:6px 8px;display:flex;flex-direction:column;gap:5px}
+.cfg-live-io.off{opacity:.6}
+.cfg-live-io-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.cfg-live-addr{color:var(--cyan);font-weight:600;font-size:var(--fs-xs);font-family:var(--font-mono,monospace)}
+.cfg-live-age{margin-left:auto;color:var(--muted);font-size:var(--fs-xs);white-space:nowrap}
+.cfg-live-doch{display:flex;flex-direction:column;gap:4px}
+.cfg-live-do{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:var(--fs-xs);color:var(--text-soft);background:rgba(10,30,53,.6);border-radius:3px;padding:3px 7px}
+.cfg-live-do-name{color:var(--text-accent);font-weight:600;min-width:30px}
+.cfg-live-do-state{min-width:18px;color:var(--muted)}
+.cfg-live-do.on .cfg-live-do-state{color:var(--ok);font-weight:700}
+.cfg-live-do-bind{color:var(--text-dim)}
+.cfg-live-do-bind em{font-style:normal;color:var(--ok)}
+.cfg-live-do-th{margin-left:auto;color:var(--text-faint);white-space:nowrap}
+.cfg-live-do.mine{border:1px solid rgba(var(--ok-rgb),.45)}

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api, friendlyError } from '../../api/client.js';
 import type {
-  AcqChannel, AcqConfigDoc, AcqLink, AreaOption, LevelConfig, RelayTestResult,
+  AcqChannel, AcqConfigDoc, AcqLink, AreaOption, LevelConfig, LiveSensor, LiveTopology, RelayTestResult, ScreenSnapshot,
 } from '../../types/domain.js';
+import { signedV } from '../../core/format.js';
 import { ParamStateHint } from '../config-modal/ParamStateHint.js';
 
 interface Props {
@@ -11,7 +12,19 @@ interface Props {
   authed: boolean;
   onNeedLogin: () => void;
   onNotify: (msg: string | null) => void;
+  /** 实时快照：用于展示 MQTT 实时链路 / 厂区（只读），不参与编辑保存 */
+  snapshot: ScreenSnapshot | null;
 }
+
+const clock = (iso: string): string => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleTimeString('zh-CN', { hour12: false });
+};
+const agoText = (ms: number | null): string => {
+  if (ms === null) return '从未上报';
+  if (ms < 1000) return `${ms}ms 前`;
+  return `${(ms / 1000).toFixed(1)}s 前`;
+};
 
 const DEFAULT_LEVELS: LevelConfig = { level1: 200, level2: 600, level3: 1300 };
 
@@ -60,7 +73,7 @@ const numOk = (v: number, min: number, max: number) => Number.isInteger(v) && v 
  * 采集链路配置弹窗：对齐桌面工具「串口服务器配置」——
  * 每条链路可配 IP/端口/间隔/超时/模拟/启用，每条从站通道可配点位名称、通道 ID 与独立阈值。
  */
-export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }: Props) {
+export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, snapshot }: Props) {
   const [draft, setDraft] = useState<AcqConfigDoc | null>(null);
   const [original, setOriginal] = useState<AcqConfigDoc | null>(null);
   const [globalLevels, setGlobalLevels] = useState<LevelConfig>(DEFAULT_LEVELS);
@@ -189,6 +202,8 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }
 
   const enabledCount = draft.links.filter(l => l.enabled).length;
   const channelCount = draft.links.reduce((n, l) => n + l.slaves.length, 0);
+  const topology: LiveTopology | undefined = snapshot?.topology;
+  const liveLinkByAddr = new Map((topology?.links ?? []).map(t => [t.linkId, t]));
 
   return (
     <div className="modal-mask" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
@@ -203,6 +218,50 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }
 
         <div className="modal-body lk-body">
           <ParamStateHint />
+          {topology && (
+            <section className="lk-live">
+              <div className="lk-live-head">
+                <span className="lk-live-title">📡 实时链路（MQTT）</span>
+                <span className="lk-live-sub">来自现场网关实时上报（sensorConfigRet / SensorData），只读</span>
+                <span className="lk-live-ts">更新于 {clock(topology.ts)}</span>
+              </div>
+              {topology.links.length === 0 && <div className="lk-live-empty">暂未收到网关配置 / 传感器数据</div>}
+              {topology.links.map(link => (
+                <div className="lk-live-link" key={link.linkId}>
+                  <div className="lk-live-link-head">
+                    <span className={`lk-live-dot ${link.online > 0 ? 'on' : 'off'}`} />
+                    <span className="lk-live-addr">{link.linkId}</span>
+                    <span className={`lk-live-badge ${link.online > 0 ? 'ok' : 'bad'}`}>在线 {link.online}/{link.total}</span>
+                  </div>
+                  <div className="lk-live-sensors">
+                    {link.sensors.map((s: LiveSensor) => (
+                      <div className={`lk-live-sensor ${s.online ? '' : 'off'}`} key={s.id}>
+                        <span className={`lk-live-dot ${s.online ? 'on' : 'off'}`} />
+                        <span className="lk-live-name">{s.name}</span>
+                        <span className="lk-live-id">{s.id}</span>
+                        <span className="lk-live-kv">厂区<b>{s.lineId || '—'}</b></span>
+                        <span className="lk-live-kv">从站<b>{s.addr ?? '—'}</b></span>
+                        <span className="lk-live-kv">型号<b>{s.deviceType || '—'}</b></span>
+                        <span className="lk-live-kv">实时值<b>{s.valueV === null ? '—' : `${signedV(s.valueV)} V`}</b></span>
+                        <span className="lk-live-kv">DO 绑定<b>{s.doChannel ? `DO${s.doChannel} · ${s.ioDevice ?? '—'}` : '未绑定'}</b></span>
+                        <span className="lk-live-age">{s.online ? '在线' : '离线'} · {agoText(s.ageMs)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {topology.areas.length > 0 && (
+                <div className="lk-live-areas">
+                  <span className="lk-live-areas-title">实时厂区</span>
+                  {topology.areas.map(a => (
+                    <span key={a.code} className={`lk-live-chip ${a.online > 0 ? 'ok' : 'bad'}`}>
+                      {a.code} · 在线 {a.online}/{a.total}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
           <div className="lk-toolbar">
             <span className="lk-hint">内容在弹窗内滚动即可看全；每条链路标题栏常驻「＋ 添加从站」；「独立阈值」勾选后覆盖全局报警阈值</span>
             <button className="btn" onClick={() => setAreasOpen(v => !v)}>🏭 厂区管理</button>
@@ -212,6 +271,18 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }
           {areasOpen && (
             <section className="lk-areas">
               <div className="lk-areas-title">厂区管理<span>点位名称 = 厂区编码 + 设备名；下拉显示编码（去掉尾部短横线）</span></div>
+              {topology && (
+                <div className="lk-live-areas in-areas">
+                  <span className="lk-live-areas-title">实时厂区（MQTT）</span>
+                  {topology.areas.length === 0
+                    ? <span className="lk-live-empty">暂无实时厂区上报</span>
+                    : topology.areas.map(a => (
+                      <span key={a.code} className={`lk-live-chip ${a.online > 0 ? 'ok' : 'bad'}`}>
+                        {a.code} · 点位 {a.total} · 在线 {a.online}
+                      </span>
+                    ))}
+                </div>
+              )}
               {draft.areas.map((a, i) => (
                 <div className="lk-area-row" key={i}>
                   <label>编码<input value={a.prefix} maxLength={16} onChange={e => patchArea(i, { prefix: e.target.value })} /></label>
@@ -246,6 +317,10 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }
                     onClick={() => addSlave(li)}>＋ 添加从站</button>
                   <button className="btn danger" onClick={() => removeLink(li)}>删除链路</button>
                   <span className={`lk-state ${l.enabled ? 'on' : ''}`}>{l.enabled ? '已启用' : '已停用'}</span>
+                  {liveLinkByAddr.get(`${l.host}:${l.port}`) && (() => {
+                    const rt = liveLinkByAddr.get(`${l.host}:${l.port}`)!;
+                    return <span className={`lk-live-badge ${rt.online > 0 ? 'ok' : 'bad'}`}>实时在线 {rt.online}/{rt.total}</span>;
+                  })()}
                   {testResults[l.linkId] && (
                     <span className={testResults[l.linkId].reachable ? 'lk-test ok' : 'lk-test bad'}>
                       {testResults[l.linkId].reachable ? '✓' : '✕'} {testResults[l.linkId].message}

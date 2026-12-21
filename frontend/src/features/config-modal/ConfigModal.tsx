@@ -16,6 +16,15 @@ const DEFAULT_GLOBAL: GlobalConfig = {
   levels: { level1: 200, level2: 600, level3: 1300 },
   buzzer: { enabled: false, lv1: true, lv2: true, lv3: true },
 };
+const clockText = (iso: string): string => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleTimeString('zh-CN', { hour12: false });
+};
+const agoLabel = (ms: number | null): string => {
+  if (ms === null) return '从未上报';
+  if (ms < 1000) return `${ms}ms 前`;
+  return `${(ms / 1000).toFixed(1)}s 前`;
+};
 /** 默认模拟模式：只记录不驱动，避免误动作真实设备 */
 const DEFAULT_FAN: FanConfigInput = {
   enabled: true, autoMode: false, startThresholdV: 500, stopThresholdV: 200,
@@ -115,6 +124,7 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
   };
 
   const point = snapshot?.points.find(p => p.id === selectedId);
+  const topology = snapshot?.topology;
 
   return (
     <div className="modal-mask" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
@@ -168,6 +178,46 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
 
               <div className="cfg-group relay-group">
                 <div className="cfg-group-title">继电器设置</div>
+                {topology && (
+                  <div className="cfg-live">
+                    <div className="cfg-live-head">
+                      <span className="cfg-live-title">🔌 继电器实时状态（MQTT）</span>
+                      <span className="cfg-live-ts">更新于 {clockText(topology.ts)}</span>
+                    </div>
+                    {topology.ioDevices.length === 0 && <div className="cfg-live-empty">暂未收到 AnalogIoState / 模拟 IO 绑定关系</div>}
+                    {topology.ioDevices.map(io => {
+                      const live = io.connected && !io.stale;
+                      return (
+                        <div className={`cfg-live-io ${live ? '' : 'off'}`} key={`${io.ip}:${io.port}`}>
+                          <div className="cfg-live-io-head">
+                            <span className={`lk-live-dot ${live ? 'on' : 'off'}`} />
+                            <span className="cfg-live-addr">{io.ip}:{io.port}</span>
+                            <span className={`lk-live-badge ${io.connected ? 'ok' : 'bad'}`}>{io.connected ? '已连接' : '未连接'}</span>
+                            <span className="cfg-live-age">{io.stale ? '状态已过期' : `更新 ${agoLabel(io.ageMs)}`}</span>
+                          </div>
+                          <div className="cfg-live-doch">
+                            {io.do.map((on, idx) => {
+                              const ch = idx + 1;
+                              const b = io.bindings.find(x => x.channel === ch);
+                              const mine = Boolean(b && b.sensorNumber === selectedId);
+                              return (
+                                <div className={`cfg-live-do ${on ? 'on' : ''} ${mine ? 'mine' : ''}`} key={ch}>
+                                  <span className="cfg-live-do-name">DO{ch}</span>
+                                  <span className="cfg-live-do-state">{on ? '开' : '关'}</span>
+                                  <span className="cfg-live-do-bind" title={b ? `绑定传感器 ${b.sensorNumber}` : '未绑定传感器'}>
+                                    {b ? `${b.sensorName || b.sensorNumber}（${b.sensorNumber}）` : '未绑定'}
+                                    {mine && <em> · 当前点位</em>}
+                                  </span>
+                                  {b?.threshold != null && <span className="cfg-live-do-th">阈值 {b.threshold}V</span>}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 <div className="cfg-note">设置串口服务器的网络地址与风机所接的 DO 路号。保存后立即生效，无需重启；切换前会先安全停机。可先点「测试连接」确认网络通畅。</div>
 
                 <div className="cfg-field">

@@ -1,4 +1,4 @@
-import type { HistoryRow, RelayConfig, UpstreamParams, UpstreamSnapshot } from '../shared/types.js';
+import type { HistoryRow, LiveTopology, RelayConfig, UpstreamParams, UpstreamSnapshot } from '../shared/types.js';
 
 export type FanCommand = 'run' | 'stop';
 
@@ -62,4 +62,6 @@ export interface UpstreamClient {
   close?(): Promise<void>;
   /** 可选：现场联调诊断摘要（仅 mqtt 实现，挂在 /ready 的 upstreamDetail） */
   diagnostics?(): UpstreamDiagnostics;
+  /** 可选：实时拓扑（实时链路 / 厂区 / 继电器 IO 状态，仅 mqtt 实现，挂在快照的 topology） */
+  liveTopology?(): LiveTopology;
 }

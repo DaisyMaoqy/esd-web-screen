@@ -6,8 +6,8 @@ import { env } from '../config/env.js';
 import { defaultUpstreamParams } from '../db/store.js';
 import { logger } from '../shared/logger.js';
 import type {
-  AlarmLevel, FanStatus, HistoryRow, LevelConfig, OfflineEvent, PointSnapshot,
-  Reading, RelayConfig, UpstreamParams, UpstreamSnapshot,
+  AlarmLevel, FanStatus, HistoryRow, LevelConfig, LiveArea, LiveIoBinding, LiveIoDevice, LiveLink,
+  LiveSensor, LiveTopology, OfflineEvent, PointSnapshot, Reading, RelayConfig, UpstreamParams, UpstreamSnapshot,
 } from '../shared/types.js';
 import type {
   CommandResult, FanCommand, HistoryQuery, ParamsWriteResult, RelayProbeResult, UpstreamClient, UpstreamDiagnostics,
@@ -86,6 +86,13 @@ interface SensorMeta {
   lineId: string;
   unitId: string;
   subUnitId: string;
+  /** 从站地址（SensorData.addr / sensorConfigRet.addr） */
+  addr: number | null;
+  /** 设备型号（sensorConfigRet.deviceType） */
+  deviceType: string;
+  /** 传感器所在串口服务器 IP/端口（sensorConfigRet.ip / port） */
+  ip: string;
+  port: number | null;
 }
 
 export class MqttUpstreamClient implements UpstreamClient {
@@ -100,13 +107,15 @@ export class MqttUpstreamClient implements UpstreamClient {
   private lastSeen = new Map<string, number>();
   /** 传感器配置（sensorConfigRet 或 SensorData 里带出来的名称/线体） */
   private meta = new Map<string, SensorMeta>();
+  /** 网关配置里出现过的传感器（sensorConfigRet），用于区分「网关已配置」与「仅收到过数据」 */
+  private configuredSensors = new Set<string>();
   /** SensorStat 最近状态：key = sensorNumber */
   private statState = new Map<string, { code: number; name: string; at: number }>();
 
   /** 模拟 IO 最新状态：key = `${ip}:${port}` */
   private ioStates = new Map<string, IoState>();
-  /** DO 绑定关系：key = `${ip}:${port}`，channel(1~4) → sensorNumber */
-  private bindings = new Map<string, Map<number, string>>();
+  /** DO 绑定关系：key = `${ip}:${port}`，channel(1~4) → 绑定详情（含传感器编号/名称/阈值） */
+  private bindings = new Map<string, Map<number, LiveIoBinding>>();
 
   /** 实时点位表：每个传感器只保留最新一条读数（key = sensorNumber，Map 天然去重） */
   private readings = new Map<string, Reading>();
@@ -246,6 +255,10 @@ export class MqttUpstreamClient implements UpstreamClient {
       lineId,
       unitId,
       subUnitId: str(m.subUnitId) || meta?.subUnitId || '',
+      addr: numOrNull(m.addr) ?? meta?.addr ?? null,
+      deviceType: str(m.deviceType) || meta?.deviceType || '',
+      ip: str(m.ip) || meta?.ip || '',
+      port: numOrNull(m.port) ?? meta?.port ?? null,
     });
 
     const rawV = num(m[env.MQTT_VOLTAGE_FIELD], NaN);
@@ -354,16 +367,23 @@ export class MqttUpstreamClient implements UpstreamClient {
       logger.warn('mqtt_bindings_empty', { hint: '第三方未配置模拟 IO 设备，风机工况将回落为电压派生' });
       return;
     }
-    const next = new Map<string, Map<number, string>>();
+    const next = new Map<string, Map<number, LiveIoBinding>>();
     for (const d of devices) {
       const ip = str(d.ip, '');
       const port = num(d.port, 0);
       if (!ip) continue;
-      const map = new Map<number, string>();
+      const map = new Map<number, LiveIoBinding>();
       for (const b of asArray(d.bindings)) {
         const channel = num(b.channel, 0);
         const sensorNumber = str(b.sensorNumber, '');
-        if (channel >= 1 && channel <= 4 && sensorNumber) map.set(channel, sensorNumber);
+        if (channel >= 1 && channel <= 4 && sensorNumber) {
+          map.set(channel, {
+            channel,
+            sensorNumber,
+            sensorName: str(b.sensorName, ''),
+            threshold: numOrNull(b.threshold),
+          });
+        }
       }
       next.set(`${ip}:${port}`, map);
     }
@@ -385,7 +405,12 @@ export class MqttUpstreamClient implements UpstreamClient {
         lineId: str(s.lineId) || this.meta.get(sensorNumber)?.lineId || '',
         unitId: str(s.unitId) || this.meta.get(sensorNumber)?.unitId || '',
         subUnitId: str(s.subUnitId) || this.meta.get(sensorNumber)?.subUnitId || '',
+        addr: numOrNull(s.addr) ?? this.meta.get(sensorNumber)?.addr ?? null,
+        deviceType: str(s.deviceType) || this.meta.get(sensorNumber)?.deviceType || '',
+        ip: str(s.ip) || this.meta.get(sensorNumber)?.ip || '',
+        port: numOrNull(s.port) ?? this.meta.get(sensorNumber)?.port ?? null,
       });
+      this.configuredSensors.add(sensorNumber);
     }
     logger.info('mqtt_sensor_config_ready', { count: Object.keys(sensors).length });
   }
@@ -396,7 +421,7 @@ export class MqttUpstreamClient implements UpstreamClient {
   private fanStatusFromDo(sensorNumber: string): FanStatus | undefined {
     let target: { key: string; channel: number } | null = null;
     for (const [key, map] of this.bindings) {
-      for (const [channel, sn] of map) if (sn === sensorNumber) { target = { key, channel }; break; }
+      for (const [channel, b] of map) if (b.sensorNumber === sensorNumber) { target = { key, channel }; break; }
       if (target) break;
     }
     if (!target) return undefined;
@@ -620,6 +645,107 @@ export class MqttUpstreamClient implements UpstreamClient {
       sensors: { total: this.latest.size, online, offline: this.latest.size - online },
       ioDevices,
       bindingChannels: [...this.bindings.values()].reduce((n, m) => n + m.size, 0),
+    };
+  }
+
+  /**
+   * 实时拓扑（挂在快照 topology，每轮 SnapshotService.refresh 调一次）：
+   * 完全由网关实时报文推导（sensorConfigRet / SensorData / SensorStat / analogIoBindingsRet / AnalogIoState），
+   * 不读 mqtt-params.json 里的演示配置，保证「链路配置 / 厂区管理 / 继电器连接」与现场一致。
+   */
+  liveTopology(): LiveTopology {
+    const now = Date.now();
+
+    // sensorNumber → 绑定的 DO 通道
+    const bindingBySensor = new Map<string, { key: string; channel: number }>();
+    for (const [key, map] of this.bindings) {
+      for (const b of map.values()) bindingBySensor.set(b.sensorNumber, { key, channel: b.channel });
+    }
+
+    const ids = new Set<string>([...this.configuredSensors, ...this.meta.keys(), ...this.latest.keys()]);
+    const sensors: LiveSensor[] = [];
+    for (const id of ids) {
+      const meta = this.meta.get(id);
+      const p = this.latest.get(id);
+      const last = this.lastSeen.get(id) ?? null;
+      const ageMs = last === null ? null : now - last;
+      const fresh = ageMs !== null && ageMs <= env.MQTT_ONLINE_TIMEOUT_MS;
+      const stat = this.statState.get(id);
+      const statOk = !stat || (!OFFLINE_CODES.has(stat.code) && !OFFLINE_NAMES.has(stat.name));
+      const bind = bindingBySensor.get(id) ?? null;
+      sensors.push({
+        id,
+        name: p?.name ?? meta?.name ?? id,
+        addr: meta?.addr ?? null,
+        lineId: meta?.lineId ?? p?.area ?? '',
+        deviceType: meta?.deviceType ?? '',
+        ip: meta?.ip ?? '',
+        port: meta?.port ?? null,
+        configured: this.configuredSensors.has(id),
+        online: this.connected && Boolean(p?.online) && fresh && statOk,
+        valueV: p ? p.fieldV : null,
+        ageMs,
+        doChannel: bind?.channel ?? null,
+        ioDevice: bind?.key ?? null,
+      });
+    }
+    sensors.sort((a, b) =>
+      (a.ip + a.lineId + String(a.addr ?? '').padStart(4, '0')).localeCompare(b.ip + b.lineId + String(b.addr ?? '').padStart(4, '0')));
+
+    // 链路：按传感器所在串口服务器 ip:port 分组
+    const linkMap = new Map<string, LiveLink>();
+    for (const s of sensors) {
+      const host = s.ip;
+      const port = s.port;
+      const linkId = host ? `${host}:${port ?? ''}` : '未识别链路';
+      let link = linkMap.get(linkId);
+      if (!link) {
+        link = { linkId, host, port, total: 0, online: 0, sensors: [] };
+        linkMap.set(linkId, link);
+      }
+      link.sensors.push(s);
+      link.total++;
+      if (s.online) link.online++;
+    }
+
+    // 厂区：按 lineId 聚合
+    const areaMap = new Map<string, LiveArea>();
+    for (const s of sensors) {
+      const code = s.lineId || '未分区';
+      let a = areaMap.get(code);
+      if (!a) { a = { code, total: 0, online: 0 }; areaMap.set(code, a); }
+      a.total++;
+      if (s.online) a.online++;
+    }
+
+    // 继电器 / 模拟 IO：ioStates 与 bindings 的并集
+    const ioKeys = new Set<string>([...this.ioStates.keys(), ...this.bindings.keys()]);
+    const ioDevices: LiveIoDevice[] = [];
+    for (const key of ioKeys) {
+      const io = this.ioStates.get(key);
+      const sep = key.lastIndexOf(':');
+      const ip = io?.ip ?? key.slice(0, sep);
+      const port = io?.port ?? (Number(key.slice(sep + 1)) || 0);
+      const ageMs = io ? now - io.ts : null;
+      const map = this.bindings.get(key);
+      const list = map ? [...map.values()].sort((a, b) => a.channel - b.channel) : [];
+      ioDevices.push({
+        ip,
+        port,
+        connected: io ? io.connected : false,
+        ageMs,
+        stale: ageMs === null || ageMs > env.MQTT_IO_STALE_MS,
+        do: io ? io.do : [false, false, false, false],
+        bindings: list,
+      });
+    }
+    ioDevices.sort((a, b) => a.ip.localeCompare(b.ip) || a.port - b.port);
+
+    return {
+      ts: new Date(now).toISOString(),
+      links: [...linkMap.values()],
+      areas: [...areaMap.values()],
+      ioDevices,
     };
   }
 

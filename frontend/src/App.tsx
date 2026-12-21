@@ -53,7 +53,7 @@ export default function App() {
       </div>
       <ConfigModal open={configOpen} onClose={() => setConfigOpen(false)} snapshot={snapshot}
         authed={isAdmin} onNeedLogin={() => setLoginOpen(true)} onNotify={pushNotice} />
-      <LinkConfigModal open={linksOpen} onClose={() => setLinksOpen(false)}
+      <LinkConfigModal open={linksOpen} onClose={() => setLinksOpen(false)} snapshot={snapshot}
         authed={isAdmin} onNeedLogin={() => setLoginOpen(true)} onNotify={pushNotice} />
       <UserManageModal open={usersOpen} onClose={() => setUsersOpen(false)} onNotify={pushNotice} />
       <AlarmRecordsModal open={alarmsOpen} onClose={() => setAlarmsOpen(false)} />

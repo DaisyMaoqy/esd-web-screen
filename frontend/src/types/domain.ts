@@ -63,10 +63,34 @@ export interface FanConfigInput {
   enabled: boolean; autoMode: boolean; startThresholdV: number;
   stopThresholdV: number; relay: RelayConfig;
 }
+/* ============ 实时拓扑（仅 MQTT 直连模式提供，来自网关实时报文，只读） ============ */
+export interface LiveSensor {
+  id: string; name: string; addr: number | null; lineId: string;
+  deviceType: string; ip: string; port: number | null;
+  configured: boolean; online: boolean; valueV: number | null;
+  ageMs: number | null; doChannel: number | null; ioDevice: string | null;
+}
+export interface LiveIoBinding {
+  channel: number; sensorNumber: string; sensorName: string; threshold: number | null;
+}
+export interface LiveIoDevice {
+  ip: string; port: number; connected: boolean; ageMs: number | null;
+  stale: boolean; do: boolean[]; bindings: LiveIoBinding[];
+}
+export interface LiveLink {
+  linkId: string; host: string; port: number | null;
+  total: number; online: number; sensors: LiveSensor[];
+}
+export interface LiveArea { code: string; total: number; online: number }
+export interface LiveTopology {
+  ts: string; links: LiveLink[]; areas: LiveArea[]; ioDevices: LiveIoDevice[];
+}
 export interface ScreenSnapshot {
   ts: string; overview: Overview; points: PointSnapshot[];
   readings: Reading[]; offlineEvents: OfflineEvent[];
   legend: LevelConfig; broadcastText: string;
+  /** 实时拓扑（MQTT 模式才有；http/mock 模式缺省） */
+  topology?: LiveTopology;
 }
 export interface ApiEnvelope<T> { code: number; message: string; data: T; requestId: string }
 export interface ApiError { error: { code: string; message: string; requestId: string; details?: unknown } }

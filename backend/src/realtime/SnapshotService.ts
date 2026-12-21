@@ -116,6 +116,7 @@ export class SnapshotService {
         offlineEvents: raw.offlineEvents.slice(0, 12),
         legend: cfg.levels,
         broadcastText: this.broadcastText(points),
+        topology: this.upstream.liveTopology?.(),
       };
       this.snapshots.set(snapshot);
       this.bus.broadcast('snapshot', snapshot);

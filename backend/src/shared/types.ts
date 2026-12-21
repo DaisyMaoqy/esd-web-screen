@@ -172,6 +172,84 @@ export interface AlarmEvent {
   status: 'active' | 'closed';
 }
 
+/* ============ 实时拓扑（仅 MQTT 直连模式提供，全部来自设备实时报文，只读） ============ */
+
+/** 网关实时配置/上报中的一个传感器（点位） */
+export interface LiveSensor {
+  /** sensorNumber，如 W03Z-GZ */
+  id: string;
+  /** 显示名，如 1 */
+  name: string;
+  /** 串口从站地址（SensorData.addr / sensorConfigRet.addr） */
+  addr: number | null;
+  /** 线体 / 厂区编码，如 L1 */
+  lineId: string;
+  /** 设备型号，如 JDC_M03 */
+  deviceType: string;
+  /** 传感器所在串口服务器 IP（sensorConfigRet.ip） */
+  ip: string;
+  /** 传感器端口（sensorConfigRet.port） */
+  port: number | null;
+  /** 网关配置里是否存在该传感器（sensorConfigRet 下发过） */
+  configured: boolean;
+  online: boolean;
+  /** 最新静电压（V），未收到过数据为 null */
+  valueV: number | null;
+  /** 距最后一条 SensorData 的毫秒数 */
+  ageMs: number | null;
+  /** 绑定的 DO 通道（1~4），未绑定为 null */
+  doChannel: number | null;
+  /** 绑定的模拟 IO 设备，形如 192.168.0.233:3022 */
+  ioDevice: string | null;
+}
+
+/** 一路 DO 通道的绑定关系（analogIoBindingsRet） */
+export interface LiveIoBinding {
+  channel: number;
+  sensorNumber: string;
+  sensorName: string;
+  threshold: number | null;
+}
+
+/** 一台模拟 IO / 继电器串口服务器的实时状态（AnalogIoState + 绑定关系） */
+export interface LiveIoDevice {
+  ip: string;
+  port: number;
+  connected: boolean;
+  /** 距最后一条 AnalogIoState 的毫秒数；从未收到为 null */
+  ageMs: number | null;
+  /** 状态帧已过期（超过 MQTT_IO_STALE_MS） */
+  stale: boolean;
+  /** DO1~DO4 开关状态，固定长度 4 */
+  do: boolean[];
+  bindings: LiveIoBinding[];
+}
+
+/** 一条实时采集链路（按传感器上报的串口服务器 IP:端口 分组） */
+export interface LiveLink {
+  /** 形如 192.168.0.233:4001；地址缺失时为「未识别链路」 */
+  linkId: string;
+  host: string;
+  port: number | null;
+  total: number;
+  online: number;
+  sensors: LiveSensor[];
+}
+
+/** 实时厂区（按 SensorData/sensorConfigRet 的 lineId 聚合） */
+export interface LiveArea {
+  code: string;
+  total: number;
+  online: number;
+}
+
+export interface LiveTopology {
+  ts: string;
+  links: LiveLink[];
+  areas: LiveArea[];
+  ioDevices: LiveIoDevice[];
+}
+
 export interface ScreenSnapshot {
   ts: string;
   overview: Overview;
@@ -180,6 +258,8 @@ export interface ScreenSnapshot {
   offlineEvents: OfflineEvent[];
   legend: { level1: number; level2: number; level3: number };
   broadcastText: string;
+  /** 实时拓扑（MQTT 模式才有；http/mock 模式缺省） */
+  topology?: LiveTopology;
 }
 
 /** 第三方接口返回的原始快照（适配器负责归一化成 ScreenSnapshot） */
