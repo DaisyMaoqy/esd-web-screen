@@ -3,7 +3,7 @@ import type { LevelConfig } from '../../types/domain.js';
 
 /** 轻量 SVG 趋势图：不引入图表库，配色/自适应量程/悬停提示对齐桌面工具 ECharts 口径 */
 interface Pt { t: string; v: number }
-interface Props { points: Pt[]; levels?: LevelConfig | null }
+interface Props { points: Pt[]; levels?: LevelConfig | null; cursor?: number | null }
 
 const W = 960, H = 260, L = 62, R = 16, T = 16, B = 26;
 const LV_COLOR = ['#00d9ff', '#ffd23f', '#ff9f40', '#ff6273'];
@@ -14,7 +14,7 @@ const fmtTime = (t: string): string => {
 const signed = (v: number): string => `${v > 0 ? '+' : ''}${Math.round(v).toLocaleString('en-US')}`;
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
-export function TrendChart({ points, levels }: Props) {
+export function TrendChart({ points, levels, cursor = null }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const c = useMemo(() => {
     const vals = points.map(p => p.v);
@@ -40,7 +40,8 @@ export function TrendChart({ points, levels }: Props) {
     ? [levels.level1, levels.level2, levels.level3].flatMap(v => [v, -v])
       .filter(v => v >= c.bottomV && v <= c.topV)
     : [];
-  const hp = hover !== null && hover < n ? points[hover] : null;
+  const activeIdx = hover ?? (cursor !== null && cursor < n ? cursor : null);
+  const hp = activeIdx !== null && activeIdx < n ? points[activeIdx] : null;
 
   return (
     <div className="trend-chart" onMouseLeave={() => setHover(null)}
@@ -67,10 +68,10 @@ export function TrendChart({ points, levels }: Props) {
         ))}
         {n > 0 && <><path d={area} fill="url(#tcArea)" /><path d={line} fill="none"
           stroke="#00d9ff" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" /></>}
-        {hp && hover !== null && <>
-          <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B}
+        {hp && activeIdx !== null && <>
+          <line x1={x(activeIdx)} x2={x(activeIdx)} y1={T} y2={H - B}
             stroke="rgba(0,217,255,.35)" strokeWidth="1" strokeDasharray="4 4" />
-          <circle cx={x(hover)} cy={y(hp.v)} r="4" fill="#00d9ff" stroke="#04162a" strokeWidth="2" />
+          <circle cx={x(activeIdx)} cy={y(hp.v)} r="4" fill="#00d9ff" stroke="#04162a" strokeWidth="2" />
         </>}
         <line x1={L} x2={W - R} y1={H - B} y2={H - B} stroke="#1d5b9e" strokeWidth="1" />
       </svg>
@@ -82,9 +83,9 @@ export function TrendChart({ points, levels }: Props) {
       {xLabels.map((l, k) => (
         <span key={`x${k}`} className="tc-xtick" style={{ left: `${(x(l.i) / W) * 100}%` }}>{l.text}</span>
       ))}
-      {hp && hover !== null && (
+      {hp && activeIdx !== null && (
         <div className="tc-tip" style={{
-          left: `${clamp((x(hover) / W) * 100, 10, 88)}%`,
+          left: `${clamp((x(activeIdx) / W) * 100, 10, 88)}%`,
           top: `${clamp((y(hp.v) / H) * 100, 12, 78)}%`,
         }}>
           {fmtTime(hp.t)}<br />静电压 <b>{signed(hp.v)} V</b>

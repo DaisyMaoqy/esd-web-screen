@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, friendlyError } from '../../api/client.js';
 import type { PointDetail, PointHistory, ScreenSnapshot } from '../../types/domain.js';
 import { Gauge } from './Gauge.js';
@@ -40,13 +40,19 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
   const [to, setTo] = useState(() => localInput(new Date()));
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [playing, setPlaying] = useState(false);
+  const [playIdx, setPlayIdx] = useState<number | null>(null);
+  const playTimer = useRef<number | null>(null);
+  const playCursor = useRef(-1);
 
   const refreshSeconds = snapshot?.overview.refreshSeconds ?? 6;
   const point = snapshot?.points.find(p => p.id === pointId) ?? detail?.point ?? null;
+  const rows = hist?.rows ?? [];
 
   useEffect(() => {
     if (!pointId) return;
     setTab('realtime'); setDetail(null); setHist(null); setError(null); setHistError(null); setPage(1);
+    setPlaying(false); setPlayIdx(null); playCursor.current = -1;
     let alive = true;
     const load = () => api.getPointDetail(pointId)
       .then(d => { if (alive) { setDetail(d); setError(null); } })
@@ -63,12 +69,34 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
     return () => window.removeEventListener('keydown', onKey);
   }, [pointId, onClose]);
 
+  // 历史回放自动播放：按采样节奏逐条推进，到末条自动暂停
+  useEffect(() => {
+    if (!playing) return;
+    playTimer.current = window.setInterval(() => {
+      playCursor.current += 1;
+      if (playCursor.current >= rows.length) {
+        setPlaying(false);
+        setPlayIdx(rows.length ? rows.length - 1 : null);
+        return;
+      }
+      setPlayIdx(playCursor.current);
+    }, 800);
+    return () => { if (playTimer.current) window.clearInterval(playTimer.current); };
+  }, [playing, rows.length]);
+
+  // 自动播放跟随翻页：把当前播放行所在页切出来
+  useEffect(() => {
+    if (playIdx == null) return;
+    setPage(Math.floor(playIdx / pageSize) + 1);
+  }, [playIdx, pageSize]);
+
   if (!pointId) return null;
 
   const queryHistory = async (f = from, t = to) => {
     const fi = isoOf(f), ti = isoOf(t);
     if (!fi || !ti || fi >= ti) { setHistError('请选择有效的开始与结束时间（开始须早于结束）'); return; }
     setLoading(true); setHistError(null); setPage(1);
+    setPlaying(false); setPlayIdx(null); playCursor.current = -1;
     try {
       const h = await api.getPointHistory(pointId, fi, ti);
       setHist(h);
@@ -78,7 +106,6 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
     finally { setLoading(false); }
   };
 
-  const rows = hist?.rows ?? [];
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
   const cur = Math.min(page, pages);
   const shown = rows.slice((cur - 1) * pageSize, cur * pageSize);
@@ -87,6 +114,14 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
   const level = point?.level ?? detail?.point.level ?? 0;
   const color = offline ? '#94a3b8' : GAUGE_LEVEL_COLOR[level];
   const stats = detail?.stats;
+
+  const togglePlay = () => {
+    if (playing) { setPlaying(false); return; }
+    if (!rows.length) return;
+    // 播完再次点击：从头开始
+    if (playIdx == null || playIdx >= rows.length - 1) { playCursor.current = -1; setPlayIdx(null); }
+    setPlaying(true);
+  };
 
   return (
     <div className="modal-mask" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
@@ -150,28 +185,36 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
                 const t = localInput(new Date()), f = localInput(new Date(Date.now() - 3_600_000));
                 setFrom(f); setTo(t); void queryHistory(f, t);
               }}>最近 1 小时</button>
+              <button className="btn" disabled={!rows.length} onClick={togglePlay}>
+                {playing ? '⏸ 暂停' : '▶ 自动播放'}
+              </button>
             </div>
             <div className="history-range-info">支持查询近三年数据；单次最多返回 5000 条，超出时仅显示最新部分，请缩小时间范围分段查询{hist?.source === 'mock' ? ' · 当前为模拟数据源' : ''}</div>
             {histError && <div className="detail-error">{histError}</div>}
             <div className="chart-panel hist-chart">
               <div className="chart-title"><span>历史静电趋势</span><span>{hist ? `共 ${hist.total} 条 · V · 自适应量程` : '选择时间后加载'}</span></div>
-              <TrendChart points={rows} levels={detail?.levels ?? null} />
+              <TrendChart points={rows} levels={detail?.levels ?? null} cursor={playIdx} />
             </div>
             <div className="hist-col">
               <div className="table-scroll">
                 <table className="history-table">
                   <thead><tr><th>序号</th><th>时间</th><th>静电值(V)</th><th>等级</th><th>温度</th><th>湿度</th></tr></thead>
                   <tbody>
-                    {shown.map((r, i) => (
-                      <tr key={`${r.t}-${i}`}>
-                        <td>{(cur - 1) * pageSize + i + 1}</td>
-                        <td>{r.t.replace('T', ' ').slice(0, 19)}</td>
-                        <td style={{ color: GAUGE_LEVEL_COLOR[r.level] }}>{r.v > 0 ? '+' : ''}{r.v.toFixed(1)}</td>
-                        <td>{LVN[r.level]}</td>
-                        <td>{r.temperature == null ? '--' : `${r.temperature.toFixed(1)}℃`}</td>
-                        <td>{r.humidity == null ? '--' : `${r.humidity.toFixed(1)}%`}</td>
-                      </tr>
-                    ))}
+                    {shown.map((r, i) => {
+                      const gi = (cur - 1) * pageSize + i;
+                      const active = playIdx === gi;
+                      return (
+                        <tr key={`${r.t}-${i}`} className={active ? 'row-active' : ''}
+                          ref={active ? el => el?.scrollIntoView({ block: 'nearest' }) : undefined}>
+                          <td>{gi + 1}</td>
+                          <td>{r.t.replace('T', ' ').slice(0, 19)}</td>
+                          <td style={{ color: GAUGE_LEVEL_COLOR[r.level] }}>{r.v > 0 ? '+' : ''}{r.v.toFixed(1)}</td>
+                          <td>{LVN[r.level]}</td>
+                          <td>{r.temperature == null ? '--' : `${r.temperature.toFixed(1)}℃`}</td>
+                          <td>{r.humidity == null ? '--' : `${r.humidity.toFixed(1)}%`}</td>
+                        </tr>
+                      );
+                    })}
                     {!shown.length && <tr><td colSpan={6} className="hist-empty">暂无历史采样数据</td></tr>}
                   </tbody>
                 </table>

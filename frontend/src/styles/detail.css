@@ -6,7 +6,7 @@
 .detail-tab:hover{color:var(--cyan);border-color:rgba(90,200,255,.6)}
 .detail-tab.on{background:linear-gradient(135deg,rgba(34,211,238,.85),rgba(14,165,233,.85));border-color:transparent;color:#001e3c;font-weight:600}
 .detail-src{margin-left:auto;color:var(--text-dim);font-size:var(--fs-micro)}
-.detail-body{display:flex;flex-direction:column;gap:12px}
+.detail-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
 .detail-error{color:var(--warn);font-size:var(--fs-sm);background:rgba(80,20,30,.35);border-left:2px solid var(--red);padding:7px 10px;border-radius:3px}
 
 /* 上排概览：仪表 + 读数 + 温湿度 + 统计 */
@@ -30,10 +30,10 @@
 .storage-info small{display:block;margin-top:4px;color:var(--text-faint);font-size:var(--fs-micro)}
 
 /* 趋势图（SVG 自绘，无第三方图表依赖） */
-.chart-panel{flex:none;background:rgba(9,43,72,.6);border:1px solid var(--line-1);border-radius:var(--r-lg);padding:12px 14px;display:flex;flex-direction:column;min-width:0}
+.chart-panel{flex:1;min-height:0;background:rgba(9,43,72,.6);border:1px solid var(--line-1);border-radius:var(--r-lg);padding:12px 14px;display:flex;flex-direction:column;min-width:0}
 .chart-title{flex:none;font-size:var(--fs-sm);color:var(--text-label);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:12px}
 .chart-title span{white-space:nowrap}
-.trend-chart{position:relative;width:100%;height:230px;flex:none}
+.trend-chart{position:relative;width:100%;height:230px;flex:1;}
 .tc-svg{display:block;width:100%;height:100%}
 .tc-ytick{position:absolute;left:0;width:54px;text-align:right;transform:translateY(-50%);font-size:var(--fs-micro);color:var(--text-label);pointer-events:none}
 .tc-xtick{position:absolute;bottom:0;transform:translateX(-50%);font-size:var(--fs-micro);color:var(--text-label);white-space:nowrap;pointer-events:none}
@@ -65,3 +65,5 @@
 .pager-btn:disabled{opacity:.5;cursor:not-allowed}
 .pager-info{flex:1;text-align:center;color:var(--text-accent)}
 .pager-size{padding:3px 4px;background:rgba(4,20,42,.85);border:1px solid rgba(var(--line-rgb),.28);border-radius:var(--r-sm);color:var(--text-bright);font-size:var(--fs-xs);cursor:pointer;color-scheme:dark}
+.history-table tr.row-active td{background:rgba(34,211,238,.16);color:#eafaff}
+.history-table tr.row-active td:first-child{border-left:2px solid var(--cyan)}
