@@ -39,12 +39,16 @@ export interface RelayTestResult {
 export interface AreaOption { prefix: string; name: string }
 export interface AcqChannel {
   slave: number; deviceId: string; label: string; levels: LevelConfig | null;
+  /** 加入配置的时间戳（ISO），用于按时间倒序排列；旧数据缺省视为最早 */
+  createdAt?: string;
 }
 export interface AcqLink {
   linkId: string; host: string; port: number;
   interval: number; timeout: number; retries: number;
   protocol: 'rtu' | 'tcp'; mock: boolean; enabled: boolean;
   slaves: AcqChannel[];
+  /** 加入配置的时间戳（ISO），用于按时间倒序排列；旧数据缺省视为最早 */
+  createdAt?: string;
 }
 export interface AcqConfigDoc {
   links: AcqLink[]; areas: AreaOption[]; version: number; updatedAt: string;

@@ -105,6 +105,8 @@ export interface AcqChannel {
   label: string;
   /** 独立阈值；null = 用全局阈值（对应桌面工具 levelsFor(deviceId)） */
   levels: LevelConfig | null;
+  /** 加入配置时间戳（ISO），用于按时间倒序；旧数据可缺省 */
+  createdAt?: string;
 }
 
 /** 一条串口服务器采集链路 */
@@ -122,6 +124,8 @@ export interface AcqLink {
   mock: boolean;
   enabled: boolean;
   slaves: AcqChannel[];
+  /** 加入配置时间戳（ISO），用于按时间倒序；旧数据可缺省 */
+  createdAt?: string;
 }
 
 /** 整份配置文档：支持「保存设置 / 恢复上一版」 */

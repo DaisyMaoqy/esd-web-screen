@@ -19,6 +19,7 @@ const channelSchema = z.object({
   deviceId: z.string().min(1).max(32),
   label: z.string().min(1).max(32),
   levels: levelsSchema.nullable(),
+  createdAt: z.string().optional(),
 });
 
 const linkSchema = z.object({
@@ -32,6 +33,7 @@ const linkSchema = z.object({
   mock: z.boolean(),
   enabled: z.boolean(),
   slaves: z.array(channelSchema).max(64),
+  createdAt: z.string().optional(),
 });
 
 const acqConfigSchema = z.object({

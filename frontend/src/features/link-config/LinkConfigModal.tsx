@@ -30,7 +30,7 @@ function emptyLink(links: AcqLink[]): AcqLink {
   return {
     linkId: nextLinkId(links), host: '192.168.1.233', port: 4001,
     interval: 1000, timeout: 2000, retries: 1, protocol: 'rtu',
-    mock: true, enabled: false, slaves: [],
+    mock: true, enabled: false, slaves: [], createdAt: new Date().toISOString(),
   };
 }
 
@@ -39,7 +39,19 @@ function emptyChannel(link: AcqLink, all: AcqLink[]): AcqChannel {
   const used = new Set(all.flatMap(l => l.slaves.map(s => s.deviceId)));
   let n = 1;
   while (used.has(`ESD-NEW-${n}`)) n++;
-  return { slave, deviceId: `ESD-NEW-${n}`, label: '', levels: null };
+  return { slave, deviceId: `ESD-NEW-${n}`, label: '', levels: null, createdAt: new Date().toISOString() };
+}
+
+/** 按加入时间倒序：新配置置顶；旧数据缺省时间戳视为最早 */
+const timeDesc = (a: { createdAt?: string }, b: { createdAt?: string }): number =>
+  (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
+function sortDoc(doc: AcqConfigDoc): AcqConfigDoc {
+  return {
+    ...doc,
+    links: doc.links
+      .map(l => ({ ...l, slaves: [...l.slaves].sort(timeDesc) }))
+      .sort(timeDesc),
+  };
 }
 
 const numOk = (v: number, min: number, max: number) => Number.isInteger(v) && v >= min && v <= max;
@@ -62,7 +74,8 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }
     if (!open) return;
     setError(null); setAreasOpen(false); setTestResults({});
     Promise.all([api.getLinks(), api.getConfig()]).then(([doc, global]) => {
-      setDraft(structuredClone(doc)); setOriginal(structuredClone(doc));
+      const sorted = sortDoc(structuredClone(doc));
+      setDraft(sorted); setOriginal(structuredClone(doc));
       setGlobalLevels(global.levels);
     }).catch(e => setError(friendlyError(e)));
   }, [open]);
@@ -81,11 +94,11 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }
   const patchArea = (i: number, patch: Partial<AreaOption>) =>
     setDraft(d => d && ({ ...d, areas: d.areas.map((a, k) => k === i ? { ...a, ...patch } : a) }));
 
-  /** 「＋ 添加从站」两处入口共用：标题栏常驻 + 从站列表末尾，滚动时不会被遮挡 */
+  /** 新增从站通道置顶（列表按时间倒序） */
   const addSlave = (li: number) => setDraft(d => d && ({
     ...d,
     links: d.links.map((l, k) => k === li
-      ? { ...l, slaves: [...l.slaves, emptyChannel(l, d.links)] }
+      ? { ...l, slaves: [emptyChannel(l, d.links), ...l.slaves] }
       : l),
   }));
 
@@ -193,7 +206,7 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }
           <div className="lk-toolbar">
             <span className="lk-hint">内容在弹窗内滚动即可看全；每条链路标题栏常驻「＋ 添加从站」；「独立阈值」勾选后覆盖全局报警阈值</span>
             <button className="btn" onClick={() => setAreasOpen(v => !v)}>🏭 厂区管理</button>
-            <button className="btn" onClick={() => setDraft(d => d && ({ ...d, links: [...d.links, emptyLink(d.links)] }))}>＋ 添加链路</button>
+            <button className="btn" onClick={() => setDraft(d => d && ({ ...d, links: [emptyLink(d.links), ...d.links] }))}>＋ 添加链路</button>
           </div>
 
           {areasOpen && (
@@ -276,8 +289,6 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify }
                       </div>
                     );
                   })}
-                  <button className="btn lk-add-slave" title={`为 ${l.linkId} 添加从站通道`}
-                    onClick={() => addSlave(li)}>＋ 添加从站通道</button>
                 </div>
               </section>
             );
