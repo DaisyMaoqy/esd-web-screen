@@ -4,6 +4,7 @@ dist/
 build/
 *.tsbuildinfo
 coverage/
+交付包-esd-web-screen-20261221/
 
 # ---- 本地环境 / 密钥（.env.example / .env.demo 为模板，需提交） ----
 .env
@@ -20,6 +21,7 @@ backend/data/
 
 # ---- Docker 离线镜像包（体积大，本地交付物不入库；README 保留） ----
 dist-docker/*.tar
+dist-docker/*.zip
 
 # ---- 系统与编辑器 ----
 .DS_Store

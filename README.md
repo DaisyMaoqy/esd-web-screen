@@ -11,7 +11,7 @@
 | 前端 | Vite + React 18 + TypeScript | 类型安全、按模块拆分；原型 CSS 变量/面板/卡片/表格平移为 `styles/` 多文件 |
 | 后端 | Node 22 + Express + TypeScript，`routes → service → repository` | REST 规范清晰；控制器不写业务、服务层不依赖 HTTP 对象 |
 | 数据源 | 第三方接口是唯一数据源（`upstream/` 适配器），本地内存快照 + SSE 广播 | 图一实施图中现场设备已由第三方汇聚，本系统不重复采集、不双写 |
-| 数据库 | 第三方托管的库里只存**本系统自有元数据**：用户/角色、刷新令牌、控制审计、告警事件；`DB_DRIVER=postgres|memory` | 采样时序与**工艺参数**都由第三方负责，避免双写与双主源 |
+| 数据库 | 第三方托管的库里只存**本系统自有元数据**：用户/角色、刷新令牌、控制审计、告警事件；`DB_DRIVER=mysql|postgres|memory` | 采样时序与**工艺参数**都由第三方负责，避免双写与双主源 |
 | API | REST `/api/v1/*` + SSE `/api/v1/stream` | 读写语义清晰；大屏单向推送用 SSE 最轻，自带断线重连 |
 | 认证 | JWT access(15min，前端内存) + refresh(服务端存储、httpOnly Cookie，轮换)；`viewer`/`admin` 角色 | 大屏只读匿名，写操作与用户管理仅 admin；服务端每次回查库中用户状态 |
 | 交付 | Nginx 静态+反代容器 + Node API 容器，`docker compose up -d --build` | 第三方无需 Node 环境，只需域名指向 8080 端口 |
@@ -42,13 +42,16 @@ esd-web-screen/
 ├─ .env.example                # 环境变量占位（真实 .env 不入库）
 ├─ deploy/
 │  ├─ frontend.Dockerfile      # 多阶段：npm build → nginx
-│  └─ nginx.conf               # 静态托管 / 反代 / 安全头 / 限流 / SSE 关闭缓冲
+│  └─ nginx.conf               # 静态托管 / 反代 / 安全头 / 限流 / SSE 关闭缓冲；反代目标为 ${API_UPSTREAM} 模板
 ├─ tools/gen_fan_gifs.py       # 三态风机 GIF 生成器（纯标准库）
 ├─ docs/
 │  ├─ ARCHITECTURE.md          # 整体规划与架构决策
 │  ├─ API.md                   # REST 规范 / 错误结构 / SSE / 第三方接口契约
 │  ├─ DEPLOY.md                # 第三方部署与运维手册
 │  ├─ DEV-LOCAL.md             # 开发机环境准备（Docker Desktop）/ 本地运行 / 打包构建
+│  ├─ 交付打包操作手册.md      # 前端镜像/静态产物、后端源码包的生成与自检步骤
+│  ├─ 第三方MQTT融合实施方案.md # MQTT 直连方案与执行记录
+│  ├─ MQTT对接缺口与待办.md    # 需第三方补齐的接口/口径 + 我方待办 + 部署前必改参数
 │  └─ JWT-KEY-SETUP.md         # JWT 密钥生成与配置
 ├─ frontend/src/
 │  ├─ api/                     # client.ts(类型化 fetch + 401 刷新重试) / endpoints.ts / stream.ts
@@ -63,7 +66,7 @@ esd-web-screen/
    ├─ config/env.ts            # zod 集中校验，启动快速失败
    ├─ errors/ · middleware/    # 类型化错误、全局处理、requestId、鉴权、边界校验、限流
    ├─ shared/                  # logger(JSON) / response(统一信封) / types / context(依赖注入)
-   ├─ db/                      # store 接口 + postgres / memory 实现 + 幂等迁移 SQL(001/002/003)
+   ├─ db/                      # store 接口 + mysql / postgres / memory 实现 + 幂等迁移 SQL(001/002/003，各含 .mysql/.postgres 方言)
    ├─ upstream/                # 第三方接口适配器（http / mock）+ 字段归一化 + ParamGateway + relayFrame + poller
    ├─ realtime/                # EventBus(SSE) / SnapshotStore 内存快照 / TrendBuffer 趋势缓存 / SnapshotService 业务编排
    ├─ modules/                 # auth / users / points / fans / links / config / events / stream / health
@@ -97,7 +100,7 @@ curl http://127.0.0.1:8080/api/v1/ready
 
 ## 六、待第三方确认（不影响当前开发，切换只改配置/适配器）
 
-1. 第三方托管库的连接方式与建表权限（当前 PostgreSQL + memory 降级；若为 MySQL 需补一个 `Store` 实现），确认允许建 `app_user` 等本系统自有表。
+1. ~~第三方托管库的连接方式与建表权限~~ → **已确认（2026-12-21）：MySQL 8.0，账号有建表权限，用于存本系统自有元数据**；`Store` 的 MySQL 实现已完成并自检（`npm run test:mysql`）。仍需对方给出：连接串（库名 / 账号 / 密码）、是否允许我们建库，以及网络放通。
 2. 第三方接口字段契约，特别是**参数接口** `GET/PUT {UPSTREAM_PARAMS_PATH}` 的字段（别名由 `upstream/http.ts` 的 `normalizeParams` 集中映射）。
 3. 域名与 CORS 来源（`CORS_ORIGIN`）、是否由外部网关卸载 HTTPS（决定 Cookie `secure` 与 HSTS）。
 4. 继电器控制命令的报文格式（当前为 `{command, relay, coilAction, ts}` JSON，随配置一起下发第三方；`coilAction=close/open` 由后端算定）。
