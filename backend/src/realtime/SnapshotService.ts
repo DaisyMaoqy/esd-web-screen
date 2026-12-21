@@ -99,7 +99,8 @@ export class SnapshotService {
           onlineRate: points.length > 0 ? (onlinePoints * 100) / points.length : 0,
           normalRate: onlinePoints > 0 ? (normalPoints * 100) / onlinePoints : 0,
           level1: lv[1], level2: lv[2], level3: lv[3],
-          peakV: Math.round(peakV),
+          // 峰值向上取整：四舍五入可能得到比真实采样更小的整数，与「峰值≥当前最大|静电压|」矛盾
+          peakV: Math.ceil(peakV),
           pending: raw.overview?.pending ?? points.filter(p => p.level >= 2 || p.fanStatus === 'fault').length,
           refreshSeconds: Math.round(env.UPSTREAM_POLL_INTERVAL_MS / 1000),
           networkStatus: raw.overview?.networkStatus ?? '监测网络运行正常',
