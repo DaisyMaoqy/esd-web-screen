@@ -40,4 +40,6 @@ export interface UpstreamClient {
   saveParams(p: UpstreamParams): Promise<ParamsWriteResult>;
   sendCommand(pointId: string, command: FanCommand, relay: RelayConfig): Promise<CommandResult>;
   testRelay(relay: RelayConfig): Promise<RelayProbeResult>;
+  /** 可选：进程退出前释放长连接（MQTT 等推模式适配器实现；mock/http 无需实现） */
+  close?(): Promise<void>;
 }

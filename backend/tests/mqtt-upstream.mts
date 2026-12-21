@@ -1,0 +1,179 @@
+/**
+ * MQTT 上游适配器自检（阶段 1 验收脚本，不依赖第三方内网 Broker）
+ *
+ * 做法：进程内起一个 aedes MQTT Broker（随机端口），用 mqtt 客户端扮演「设备端」，
+ * 按第三方《MQTT接口说明.md》的真实报文格式发 SensorData / SensorStat / AnalogIoState，
+ * 并对 analogIoBindingsGet 回绑定关系，然后检查 MqttUpstreamClient 的归一化结果。
+ *
+ * 运行：cd backend && npx tsx tests/mqtt-upstream.mts
+ */
+import net from 'node:net';
+import { createRequire } from 'node:module';
+
+const PORT = 18831;
+const DATA_TOPIC = 'esd/sensor/data';
+const CMD_TOPIC = 'esd/sensor/command';
+
+// env.ts 在导入时即刻校验 process.env，所以必须先设好再动态 import
+Object.assign(process.env, {
+  NODE_ENV: 'development',
+  UPSTREAM_MODE: 'mqtt',
+  MQTT_URL: `mqtt://127.0.0.1:${PORT}`,
+  ADMIN_PASSWORD: 'AdminTest@123',
+  JWT_ACCESS_SECRET: 'test-access-secret-0123456789abcdef',
+  MQTT_VOLTAGE_SCALE: '1',
+  MQTT_VOLTAGE_FIELD: 'elec',
+  MQTT_IO_STALE_MS: '5000',
+  LOG_LEVEL: 'error',
+});
+
+const require = createRequire(import.meta.url);
+const { Aedes } = require('aedes') as { Aedes: new () => any };
+const mqtt = require('mqtt') as typeof import('mqtt');
+
+const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
+
+/* ---------- 1. 起本地 Broker ---------- */
+const broker = new Aedes();
+await broker.listen(); // aedes v2：listen() 初始化持久层，之后 handle 才会处理连接
+const server = net.createServer(broker.handle);
+await new Promise<void>(resolve => server.listen(PORT, '127.0.0.1', resolve));
+
+/* ---------- 2. 扮演设备端 ---------- */
+const device = mqtt.connect(`mqtt://127.0.0.1:${PORT}`, { clientId: 'device-sim', protocolVersion: 4 });
+await new Promise<void>((resolve, reject) => {
+  device.once('connect', () => resolve());
+  device.once('error', reject);
+});
+device.subscribe(CMD_TOPIC, { qos: 0 });
+
+const bindings = {
+  msgType: 'analogIoBindingsRet',
+  machineId: 'machine-001',
+  datetime: new Date().toISOString(),
+  requestId: 'req-io-bindings-1',
+  success: true,
+  data: {
+    devices: [
+      {
+        ip: '192.168.1.10', port: 5000,
+        bindings: [
+          { channel: 1, sensorNumber: 'SN000001', sensorName: 'LINE-01-静电传感器-01', threshold: 25 },
+          { channel: 2, sensorNumber: 'SN000002', sensorName: 'LINE-01-静电传感器-02', threshold: 30 },
+          { channel: 3, sensorNumber: 'SN000005', sensorName: 'LINE-01-静电传感器-05', threshold: 20 },
+          { channel: 4, sensorNumber: 'SN000006', sensorName: 'LINE-01-静电传感器-06', threshold: 20 },
+        ],
+      },
+      { ip: '192.168.1.11', port: 5000, bindings: [{ channel: 1, sensorNumber: 'SN000099', sensorName: 'LINE-02-离线设备', threshold: 20 }] },
+    ],
+  },
+};
+
+const sensorConfig = {
+  msgType: 'sensorConfigRet',
+  machineId: 'machine-001',
+  datetime: new Date().toISOString(),
+  requestId: 'req-sensor-config-1',
+  success: true,
+  data: { sensors: { SN000001: { serialNumber: 'SN000001', name: '静电传感器-01', lineId: 'LINE-01', unitId: 'UNIT-01' } } },
+};
+
+device.on('message', (_t, payload) => {
+  const msg = JSON.parse(payload.toString('utf8'));
+  if (msg.msgType === 'analogIoBindingsGet') device.publish(DATA_TOPIC, JSON.stringify(bindings));
+  if (msg.msgType === 'sensorConfigGet') device.publish(DATA_TOPIC, JSON.stringify(sensorConfig));
+});
+
+/* ---------- 3. 起被测适配器 ---------- */
+const { MqttUpstreamClient } = await import('../src/upstream/mqtt.js');
+const client = new MqttUpstreamClient();
+await sleep(600); // 等订阅建立与绑定查询往返
+
+/* ---------- 4. 按第三方真实格式发报文 ---------- */
+const now = new Date().toISOString();
+const sensorData = (sensorNumber: string, elec: number, extra: Record<string, unknown> = {}) => ({
+  msgType: 'SensorData', machineId: 'machine-001', datetime: now,
+  lineId: 'LINE-01', name: `静电传感器-${sensorNumber.slice(-2)}`,
+  unitId: 'UNIT-01', subUnitId: 'SUB-01', svid: `SVID-${sensorNumber}`, dvid: `DVID-${sensorNumber}`,
+  sensorNumber, stat: 5, elecStr: String(elec), elecStrUnit: `${elec} V`,
+  elecO: elec, elec, field: elec / 10, origin: elec, alarmLevel: 0, addr: 1,
+  temp: 25.6, humi: 42.8, ...extra,
+});
+
+// SN1: DO1=true 且电压报警 → run；SN2: 电压更高但 DO2=false → 必须显示 stop（真实 DO 优先）
+// SN5: 电压很小但 DO3=true → 必须显示 run；SN6: 绑定在未连接设备上 → fault；SN3: 未绑定 → 按电压派生
+for (const m of [
+  sensorData('SN000001', 350),
+  sensorData('SN000002', 900),
+  sensorData('SN000003', 700),
+  sensorData('SN000005', 120),
+  sensorData('SN000006', 400),
+  sensorData('SN000099', 500),
+]) device.publish(DATA_TOPIC, JSON.stringify(m));
+
+device.publish(DATA_TOPIC, JSON.stringify({
+  msgType: 'AnalogIoState', machineId: 'machine-001', datetime: now,
+  data: [
+    { ip: '192.168.1.10', port: 5000, connected: true, DO1: true, DO2: false, DO3: true, DO4: false },
+    { ip: '192.168.1.11', port: 5000, connected: false, DO1: false, DO2: false, DO3: false, DO4: false },
+  ],
+}));
+
+// 传感器离线状态 → 离线事件 + 点位离线
+device.publish(DATA_TOPIC, JSON.stringify({
+  msgType: 'SensorStat', machineId: 'machine-001', datetime: now,
+  sensorNumber: 'SN000003', state: 0, stateName: 'ComDisconnect', error: '串口 COM3 打开失败',
+}));
+
+await sleep(500);
+
+/* ---------- 5. 断言 ---------- */
+const snap = await client.fetchSnapshot();
+const byId = new Map(snap.points.map(p => [p.id, p]));
+const expect: Array<[string, boolean, string]> = [];
+const eq = (name: string, actual: unknown, wanted: unknown) =>
+  expect.push([`${name} = ${JSON.stringify(actual)}（期望 ${JSON.stringify(wanted)}）`, JSON.stringify(actual) === JSON.stringify(wanted), '']);
+
+eq('点位数', snap.points.length, 6);
+eq('fanStatusAuthoritative', snap.fanStatusAuthoritative, true);
+eq('SN1 电压(elec)', byId.get('SN000001')?.fieldV, 350);
+eq('SN1 温湿度', [byId.get('SN000001')?.temperature, byId.get('SN000001')?.humidity], [25.6, 42.8]);
+eq('SN1 分区(lineId)', byId.get('SN000001')?.area, 'LINE-01');
+eq('SN1 风机(DO1=1)', byId.get('SN000001')?.fanStatus, 'run');
+eq('SN2 风机(电压报警但DO2=0)', byId.get('SN000002')?.fanStatus, 'stop');
+eq('SN5 风机(电压低但DO3=1)', byId.get('SN000005')?.fanStatus, 'run');
+eq('SN6 风机(绑定DO4=0)', byId.get('SN000006')?.fanStatus, 'stop');
+eq('SN099 风机(IO设备未连接)', byId.get('SN000099')?.fanStatus, 'fault');
+eq('SN3 在线(已收到离线状态)', byId.get('SN000003')?.online, false);
+eq('离线事件条数', snap.offlineEvents.length, 1);
+eq('离线事件状态名', snap.offlineEvents[0]?.status, 'ComDisconnect');
+eq('实时表格条数(≤12)', snap.readings.length <= 12, true);
+eq('网络状态', snap.overview?.networkStatus, '监测网络运行正常');
+
+const hist = await client.fetchHistory({
+  pointId: 'SN000001',
+  from: new Date(Date.now() - 60_000).toISOString(),
+  to: new Date(Date.now() + 60_000).toISOString(),
+  limit: 100,
+});
+eq('SN1 历史采样条数', hist.length, 1);
+
+const relayProbe = await client.testRelay({ enabled: true, host: '192.168.1.10', port: 5000, slaveId: 1, doChannel: 1, reverseDirection: false });
+eq('链路探测可达', relayProbe.reachable, true);
+
+const blocked = await client.sendCommand('SN000001', 'run', { enabled: true, host: '192.168.1.10', port: 5000, slaveId: 1, doChannel: 1, reverseDirection: false });
+eq('风机控制被阻塞(协议未定)', blocked.accepted, false);
+
+/* ---------- 6. 输出与清理 ---------- */
+let failed = 0;
+for (const [label, ok] of expect) {
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`);
+}
+console.log(`\n${failed === 0 ? '全部通过' : `${failed} 项失败`}（共 ${expect.length} 项）`);
+
+await client.close();
+device.end(true);
+await new Promise<void>(resolve => server.close(() => resolve()));
+broker.close(() => void 0);
+process.exit(failed === 0 ? 0 : 1);

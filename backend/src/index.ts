@@ -53,6 +53,8 @@ async function main(): Promise<void> {
     poller.stop();
     bus.stop();
     server.close(async () => {
+      // 推模式适配器（MQTT）需要在退出前断开长连接，避免 Broker 侧残留会话
+      if (upstream.close) await upstream.close();
       await store.close();
       logger.info('shutdown_complete');
       process.exit(0);

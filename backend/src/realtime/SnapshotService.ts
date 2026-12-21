@@ -51,9 +51,11 @@ export class SnapshotService {
       }
       const points: PointSnapshot[] = raw.points.map(p => {
         const level = gradeByVoltage(p.fieldV, channelLevels.get(p.id) ?? cfg.levels);
-        // 风机工况按当前静电压派生：无值/离线→停机置灰；报警→运行变红转动；正常→待机不转
+        // 风机工况默认按静电压派生：无值/离线→停机置灰；报警→运行变红转动；正常→待机不转
         const noValue = !p.online || p.fieldV == null || !Number.isFinite(p.fieldV);
-        const fanStatus: FanStatus = noValue ? 'fault' : level > 0 ? 'run' : 'stop';
+        const derived: FanStatus = noValue ? 'fault' : level > 0 ? 'run' : 'stop';
+        // MQTT 模式：设备回传的真实 DO 状态是权威值，不能被电压派生覆盖（否则手动/自动控制的闭环显示不出来）
+        const fanStatus: FanStatus = raw.fanStatusAuthoritative ? p.fanStatus : derived;
         return {
           ...p,
           level,

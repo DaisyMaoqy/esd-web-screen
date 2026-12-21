@@ -188,6 +188,11 @@ export interface UpstreamSnapshot {
   readings: Reading[];
   offlineEvents: OfflineEvent[];
   overview?: Partial<Overview>;
+  /**
+   * true = points[].fanStatus 是设备真实 DO 回传值，业务层不得用电压派生覆盖。
+   * 仅 MQTT 适配器会置真（AnalogIoState + 绑定关系）；mock/http 保持缺省，沿用派生逻辑。
+   */
+  fanStatusAuthoritative?: boolean;
 }
 
 /* ============ 点位详情（实时趋势 + 第三方历史回放） ============ */

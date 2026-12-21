@@ -15,7 +15,7 @@ const schema = z.object({
   /** 兼容旧配置保留：当前代码未使用（刷新令牌走随机串 + SHA256 存储），可选；若填写仍要求 ≥32 位 */
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET 至少 32 位').optional(),
 
-  UPSTREAM_MODE: z.enum(['mock', 'http']).default('mock'),
+  UPSTREAM_MODE: z.enum(['mock', 'http', 'mqtt']).default('mock'),
   UPSTREAM_BASE_URL: z.string().url().optional(),
   UPSTREAM_TOKEN: z.string().optional(),
   UPSTREAM_TIMEOUT_MS: z.coerce.number().int().min(500).default(5000),
@@ -38,6 +38,34 @@ const schema = z.object({
   /** 单次历史查询最多返回条数，与桌面工具口径一致 */
   HISTORY_MAX_ROWS: z.coerce.number().int().min(100).max(20_000).default(5000),
 
+  /* ---- MQTT 直连第三方 Broker（仅 UPSTREAM_MODE=mqtt 生效，绕开 demo 的 FastAPI 透传桥）---- */
+  /** 完整连接串，如 mqtt://192.168.244.135:1883；不要填 http:// 前缀 */
+  MQTT_URL: z.string().optional(),
+  MQTT_USERNAME: z.string().optional(),
+  MQTT_PASSWORD: z.string().optional(),
+  /** MQTT 连接 ClientID；同 Broker 上重复会被顶掉，故实际连接时再拼随机后缀 */
+  MQTT_CLIENT_ID: z.string().default('esd-web-screen'),
+  /** 设备上报主题（大屏订阅）：SensorData / SensorStat / AnalogIoState / 各 Ret */
+  MQTT_TOPIC_DATA: z.string().default('esd/sensor/data'),
+  /** 命令主题（大屏发布）：analogIoBindingsGet / sensorConfigGet 等 */
+  MQTT_TOPIC_COMMAND: z.string().default('esd/sensor/command'),
+  /** 业务设备标识，写入每条发布消息的 machineId（与 ClientID 是两回事） */
+  MQTT_MACHINE_ID: z.string().default('machine-001'),
+  MQTT_QOS: z.coerce.number().int().min(0).max(2).default(0),
+  MQTT_RECONNECT_MS: z.coerce.number().int().min(1000).default(5000),
+  /** 每点位历史环形缓冲容量（点）；第三方不存历史，重启即清 */
+  MQTT_HISTORY_MAX: z.coerce.number().int().min(60).max(100_000).default(5000),
+  /** DO 绑定关系刷新周期（ms）：设备会改绑定，定期重问 analogIoBindingsGet */
+  MQTT_BINDINGS_REFRESH_MS: z.coerce.number().int().min(1000).default(60000),
+  /** 电压取值字段：elec=处理后值（默认）/ elecO=原始值 / field=电场值 */
+  MQTT_VOLTAGE_FIELD: z.enum(['elec', 'elecO', 'field']).default('elec'),
+  /** 电压换算系数：第三方若以 kV 上报，填 1000 换算成 V（大屏阈值按 V 判级） */
+  MQTT_VOLTAGE_SCALE: z.coerce.number().default(1),
+  /** 一个点位超过该时长没有 SensorData 就判离线（ms） */
+  MQTT_ONLINE_TIMEOUT_MS: z.coerce.number().int().min(5000).default(30000),
+  /** AnalogIoState 每 200ms 上报，超过该时长没有新帧视为 IO 状态未知（ms） */
+  MQTT_IO_STALE_MS: z.coerce.number().int().min(1000).default(5000),
+
   DB_DRIVER: z.enum(['postgres', 'memory']).default('memory'),
   DATABASE_URL: z.string().optional(),
   DB_SSL: z.enum(['true', 'false']).default('false'),
@@ -46,6 +74,12 @@ const schema = z.object({
   if (v.UPSTREAM_MODE === 'http') {
     if (!v.UPSTREAM_BASE_URL) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['UPSTREAM_BASE_URL'], message: 'http 模式必须配置 UPSTREAM_BASE_URL' });
     if (!v.UPSTREAM_TOKEN) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['UPSTREAM_TOKEN'], message: 'http 模式必须配置 UPSTREAM_TOKEN' });
+  }
+  if (v.UPSTREAM_MODE === 'mqtt') {
+    if (!v.MQTT_URL) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['MQTT_URL'], message: 'mqtt 模式必须配置 MQTT_URL（如 mqtt://192.168.244.135:1883）' });
+    else if (!/^mqtts?:\/\//.test(v.MQTT_URL)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['MQTT_URL'], message: 'MQTT_URL 必须以 mqtt:// 或 mqtts:// 开头，不能带 http:// 前缀' });
+    }
   }
   if (v.DB_DRIVER === 'postgres' && !v.DATABASE_URL) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['DATABASE_URL'], message: 'postgres 驱动必须配置 DATABASE_URL' });

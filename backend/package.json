@@ -9,7 +9,9 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "smoke": "node tests/smoke.mjs"
+    "smoke": "node tests/smoke.mjs",
+    "test:mqtt": "tsx tests/mqtt-upstream.mts",
+    "test:mqtt:e2e": "tsx tests/mqtt-e2e.mts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",
@@ -18,6 +20,7 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
+    "mqtt": "^5.18.0",
     "pg": "^8.13.1",
     "zod": "^3.24.1"
   },
@@ -28,6 +31,7 @@
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",
+    "aedes": "^2.1.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }
