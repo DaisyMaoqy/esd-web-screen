@@ -96,6 +96,17 @@ export function friendlyError(e: unknown): string {
   return '操作失败，请稍后重试';
 }
 
+/**
+ * 首屏静默续期：访问令牌只存内存，刷新页面就没了；
+ * 刷新令牌在 httpOnly Cookie 里（有效期 7 天，见后端 REFRESH_TTL_MS），
+ * 所以页面加载时先拿 Cookie 换一次新的访问令牌，登录状态才不会一刷新就丢。
+ * 返回是否恢复成功（用于「无需登录也能看」的只读展示，失败不弹错）。
+ */
+export async function bootstrapSession(): Promise<boolean> {
+  if (accessToken) return true;
+  return refreshAccess();
+}
+
 export const api = {
   getSnapshot: () => request<ScreenSnapshot>(EP.snapshot),
   /** 点位详情：实时监测（趋势为第三方快照的内存滚动缓存） */

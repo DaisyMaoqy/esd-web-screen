@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useScreenData } from './core/useSnapshot.js';
-import { api, friendlyError, getAccessToken, getRole, onAuthChange } from './api/client.js';
+import { api, bootstrapSession, friendlyError, getAccessToken, getRole, onAuthChange } from './api/client.js';
 import type { UserRole } from './types/domain.js';
 import { Header } from './features/header/Header.js';
 import { OverviewPanel } from './features/overview/Overview.js';
@@ -27,7 +27,12 @@ export default function App() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [detailPointId, setDetailPointId] = useState<string | null>(null);
 
-  useEffect(() => onAuthChange((t, r) => { setAuthed(Boolean(t)); setRole(r); }), []);
+  useEffect(() => {
+    const off = onAuthChange((t, r) => { setAuthed(Boolean(t)); setRole(r); });
+    // 刷新页面后静默续期：Cookie 里的刷新令牌换成新访问令牌，登录状态不再丢
+    void bootstrapSession();
+    return off;
+  }, []);
 
   // 前端按角色隐藏编辑入口；后端所有写接口另由 requireRole('admin') 强制校验
   const isAdmin = role === 'admin';
