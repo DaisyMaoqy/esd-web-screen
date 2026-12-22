@@ -3,7 +3,8 @@ export type FanStatus = 'run' | 'stop' | 'fault';
 export type AlarmLevel = 0 | 1 | 2 | 3;
 
 export interface PointSnapshot {
-  id: string; code: string; area: string; name: string;
+  /** 点位主键：`${machineId}:${设备编号}` */
+  id: string; machineId?: string; code: string; area: string; name: string;
   fieldV: number; level: AlarmLevel; levelLabel: string;
   fanStatus: FanStatus; fanLabel: string; online: boolean;
   temperature: number | null; humidity: number | null; updatedAt: string;

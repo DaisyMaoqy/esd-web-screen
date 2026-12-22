@@ -37,7 +37,7 @@ export class MockUpstreamClient implements UpstreamClient {
         ? Math.round((s.fieldV + Math.sin(this.tick / 2 + i) * 12) * 10) / 10
         : 0;
       return {
-        id: s.id, code: `SENSOR · FAN ${String(i + 1).padStart(2, '0')}`,
+        id: s.id, code: `FAN ${String(i + 1).padStart(2, '0')}`,
         area: s.area, name: s.name, fieldV,
         level: 0, levelLabel: '无', fanStatus: s.fanStatus, fanLabel: '',
         online: s.online,

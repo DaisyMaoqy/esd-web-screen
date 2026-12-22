@@ -48,6 +48,10 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
   const refreshSeconds = snapshot?.overview.refreshSeconds ?? 6;
   const point = snapshot?.points.find(p => p.id === pointId) ?? detail?.point ?? null;
   const rows = hist?.rows ?? [];
+  // pointId 是 `${machineId}:${设备编号}`；后端透传 machineId 时优先后端值，老接口按主键拆
+  const idParts = (pointId ?? '').split(':');
+  const machineId = point?.machineId ?? (idParts.length > 1 ? idParts[0] : '');
+  const deviceNo = point?.code || (idParts.length > 1 ? idParts.slice(1).join(':') : (pointId ?? ''));
 
   useEffect(() => {
     if (!pointId) return;
@@ -128,15 +132,18 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
       <div className="modal detail-modal" role="dialog" aria-label="点位详情">
         <div className="modal-head">
           <div>
-            <div className="modal-title">点位详情 · {point?.name ?? pointId}</div>
-            <div className="modal-sub">{pointId} · {point?.code ?? '--'} · {point?.area ?? '--'}</div>
+            <div className="modal-title">点位详情 · {point?.name || point?.code || pointId}</div>
+            {/* 副标题按字段拆开：机器 / 设备编号 / 厂区，各出现一次，不再打印复合主键导致编号重复 */}
+            <div className="modal-sub">
+              {machineId ? `机器 ${machineId} · ` : ''}设备 {deviceNo || '--'} · 厂区 {point?.area ?? '--'}
+            </div>
           </div>
           <button className="modal-close" onClick={onClose} aria-label="关闭">✕</button>
         </div>
         <div className="detail-tabs">
           <button className={`detail-tab ${tab === 'realtime' ? 'on' : ''}`} onClick={() => setTab('realtime')}>⚡ 实时监测</button>
           <button className={`detail-tab ${tab === 'history' ? 'on' : ''}`} onClick={() => setTab('history')}>📜 历史回放</button>
-          <span className="detail-src">实时数据来源：第三方快照接口 · 历史数据来源：第三方历史接口</span>
+          <span className="detail-src">实时数据来源：第三方快照接口 · 历史数据来源：第三方历史接口</span>}
         </div>
         <div className="modal-body detail-body">
           {error && <div className="detail-error">{error}</div>}
@@ -166,13 +173,13 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
                   <tr><td>平均值</td><td>{fmtV(stats?.avg ?? null)}</td></tr>
                   <tr><td>最高等级</td><td>{stats ? LVN[stats.maxLevel] : '--'}</td></tr>
                 </tbody></table>
-                <small>服务运行期内存统计，重启后重新累计</small>
+                <small>服务运行期内存统计，重启后重新累计</small>}
               </div>
             </div>
             <div className="chart-panel">
               <div className="chart-title">
                 <span>实时静电趋势</span>
-                <span>最近 {detail?.trendSeconds ?? 120} 秒 · V · 自适应量程</span>
+                <span>最近 {detail?.trendSeconds ?? 120} 秒</span>
               </div>
               <TrendChart points={detail?.trend ?? []} levels={detail?.levels ?? null} />
             </div>
@@ -189,10 +196,10 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
                 {playing ? '⏸ 暂停' : '▶ 自动播放'}
               </button>
             </div>
-            <div className="history-range-info">支持查询近三年数据；单次最多返回 5000 条，超出时仅显示最新部分，请缩小时间范围分段查询{hist?.source === 'mock' ? ' · 当前为模拟数据源' : ''}</div>
+            <div className="history-range-info">支持查询近三年数据；单次最多返回 5000 条，超出时仅显示最新部分，请缩小时间范围分段查询{hist?.source === 'mock' ? ' · 当前为模拟数据源' : ''}</div>}
             {histError && <div className="detail-error">{histError}</div>}
             <div className="chart-panel hist-chart">
-              <div className="chart-title"><span>历史静电趋势</span><span>{hist ? `共 ${hist.total} 条 · V · 自适应量程` : '选择时间后加载'}</span></div>
+              <div className="chart-title"><span>历史静电趋势</span><span>{hist ? `共 ${hist.total} 条` : '选择时间后加载'}</span></div>
               <TrendChart points={rows} levels={detail?.levels ?? null} cursor={playIdx} />
             </div>
             <div className="hist-col">

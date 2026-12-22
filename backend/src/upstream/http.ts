@@ -39,7 +39,7 @@ export function normalizePoints(v: unknown): PointSnapshot[] {
     const fanStatus = str(r.fanStatus ?? r.fan_state ?? r.status, 'stop');
     return {
       id: str(r.id ?? r.pointId ?? r.deviceId, `P${String(i + 1).padStart(2, '0')}`),
-      code: str(r.code ?? r.channel, `SENSOR · FAN ${String(i + 1).padStart(2, '0')}`),
+      code: str(r.code ?? r.channel ?? r.deviceCode, `FAN ${String(i + 1).padStart(2, '0')}`),
       area, name,
       fieldV: num(r.fieldV ?? r.voltage ?? r.value ?? r.field),
       level: 0 as AlarmLevel, levelLabel: '无',

@@ -3,7 +3,11 @@ export type FanStatus = 'run' | 'stop' | 'fault';
 export type AlarmLevel = 0 | 1 | 2 | 3;
 
 export interface PointSnapshot {
+  /** 点位主键：`${machineId}:${设备编号}` */
   id: string;
+  /** 采集程序（上位机）机器 ID，多台上位机时用于区分同编号设备 */
+  machineId?: string;
+  /** 设备编号原文（如 W03Z-GZ），不含展示前缀 */
   code: string;
   area: string;
   name: string;

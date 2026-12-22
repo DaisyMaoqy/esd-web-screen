@@ -379,7 +379,8 @@ export class MqttUpstreamClient implements UpstreamClient {
 
     const point: PointSnapshot = {
       id,
-      code: `SENSOR · ${raw}`,
+      machineId: id.slice(0, id.length - raw.length - 1),
+      code: raw,
       area: lineId || unitId || '其他',
       name,
       fieldV: Number.isFinite(fieldV) ? fieldV : 0,

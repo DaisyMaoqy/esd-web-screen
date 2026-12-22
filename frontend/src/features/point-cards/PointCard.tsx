@@ -35,13 +35,15 @@ const SHOW_FAN_CONTROL = false;
 /** 单组「传感器 + 风机」卡片：风机工况用矢量 SVG 动态体现 */
 export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenDetail }: Props) {
   const id = String(index + 1).padStart(2, '0');
+  // 点位名常就是序号（如 name="1" 对上卡片 01），这种重复就不显示了；名字有实义时才跟在厂区后面
+  const showName = Boolean(point.name) && point.name.trim() !== '' && Number(point.name) !== index + 1;
   return (
     <div className={`card ${point.level === 3 ? 'alert-3' : point.level === 2 ? 'alert-2' : ''}`}
       data-card={point.id} title={`点击查看 ${point.area} · ${point.name} 点位详情`}
       role="button" tabIndex={0}
       onClick={() => onOpenDetail(point.id)}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenDetail(point.id); } }}>
-      <div className="card-tag"><b>{id}</b> / {point.area} · {point.name}</div>
+      <div className="card-tag"><b>{id}</b> / {point.area}{showName ? ` · ${point.name}` : ''}</div>
       <div className="icon-col">
         <div className="orbit-row">
           <div className="orbit"><span className="spark s1" /><span className="spark s2" />{sensorSVG}</div>
@@ -59,7 +61,7 @@ export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenD
           <FanControl point={point} authed={authed} onNeedLogin={onNeedLogin} onNotify={onNotify} />
         )}
       </div>
-      <div className="card-id">{point.code}</div>
+      <div className="card-id" title={`设备编号 ${point.code}`}>SENSOR · {point.code}</div>
     </div>
   );
 }
