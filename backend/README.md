@@ -51,8 +51,7 @@ docker build -t esd-web-screen-backend:1.0.0 .
 ```
 DATA_DIR/
 ├── esd-store.json       # memory 驱动的全部元数据（用户/令牌/审计/告警/链路/风机配置）
-├── mqtt-params.json     # mqtt 模式的工艺阈值（首次启动生成默认种子 200/600/1300）
-└── params-previous.json # 「恢复上一版」的上一版快照（每次保存后覆盖，重启后仍可恢复）
+└── mqtt-params.json     # mqtt 模式的工艺阈值（首次启动生成默认种子 200/600/1300）
 ```
 
 - 两个文件都是**原子写**（先写 `.tmp` 再 rename），进程被 kill 不会写坏；

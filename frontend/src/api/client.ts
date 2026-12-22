@@ -141,7 +141,6 @@ export const api = {
     return request<AlarmPage>(`${EP.events}${qs ? `?${qs}` : ''}`);
   },
   saveLinks: (c: AcqConfigInput) => request<AcqConfigDoc>(EP.links, { method: 'PUT', body: c }),
-  restoreLinks: () => request<AcqConfigDoc>(EP.linksRestore, { method: 'POST' }),
   /** 链路「测试连接」：可带未保存的草稿，只读探测 */
   testLink: (id: string, link: AcqLink) => request<RelayTestResult>(EP.linkTest(id), { method: 'POST', body: { link } }),
   getParamState: () => request<ParamState>(EP.paramsState),

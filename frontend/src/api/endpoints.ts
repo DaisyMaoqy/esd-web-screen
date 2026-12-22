@@ -17,7 +17,6 @@ export const EP = {
   fanCommand: (id: string) => `/fans/${encodeURIComponent(id)}/command`,
   relayTest: (id: string) => `/fans/${encodeURIComponent(id)}/relay/test`,
   links: '/links',
-  linksRestore: '/links/restore',
   linkTest: (id: string) => `/links/${encodeURIComponent(id)}/test`,
   commandAudits: '/fans/commands',
   config: '/config',

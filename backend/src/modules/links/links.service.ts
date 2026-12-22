@@ -31,13 +31,6 @@ export class LinkService {
     return doc;
   }
 
-  async restore(): Promise<AcqConfigDoc> {
-    const doc = asDoc(await this.ctx.params.restore());
-    await this.ctx.snapshotService.refresh();
-    logger.info('acq_config_restored', { version: doc.version });
-    return doc;
-  }
-
   /** 「测试连接」：只读探测串口服务器；模拟模式只做参数检查，不触碰网络设备 */
   async test(linkId: string, draft?: AcqLink): Promise<RelayTestResult> {
     const doc = await this.get();

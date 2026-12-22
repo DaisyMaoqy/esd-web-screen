@@ -52,14 +52,9 @@ export function linksRoutes(ctx: AppContext, service: LinkService): Router {
     try { ok(res, await service.get()); } catch (e) { next(e); }
   });
 
-  /** 整份保存：对应配置弹窗「保存设置」，保存前自动留存上一版 */
+  /** 整份保存：对应配置弹窗「保存设置」；回滚请走第三方参数接口自己的版本历史 */
   r.put('/links', ...admin, validateBody(acqConfigSchema), async (req, res, next) => {
     try { ok(res, await service.save(req.body)); } catch (e) { next(e); }
-  });
-
-  /** 恢复上一版（与当前版本互换，可再次恢复） */
-  r.post('/links/restore', ...admin, async (_req, res, next) => {
-    try { ok(res, await service.restore()); } catch (e) { next(e); }
   });
 
   /** 测试连接：只读探测，不下发控制帧、不改状态、不写审计 */

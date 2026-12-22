@@ -171,18 +171,6 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
     finally { setTestingId(null); }
   };
 
-  const restore = async () => {
-    if (!requireWrite()) return;
-    setSaving(true); setError(null);
-    try {
-      const doc = await api.restoreLinks();
-      setDraft(structuredClone(doc)); setOriginal(structuredClone(doc));
-      setTestResults({});
-      onNotify(`已恢复上一版链路配置（v${doc.version}）`);
-    } catch (e) { setError(friendlyError(e)); }
-    finally { setSaving(false); }
-  };
-
   const save = async () => {
     const bad = validate();
     if (bad) { setError(bad); return; }
@@ -373,9 +361,6 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
         <div className="modal-actions">
           <span className="form-error">{error}</span>
           {!authed && <button className="btn" onClick={onNeedLogin}>仅管理员可编辑</button>}
-          <button className="btn" disabled={saving || !authed}
-            title="把服务端记录的上一版参数整份写回（保存过一次后才有上一版；快照落在 DATA_DIR，重启不丢）"
-            onClick={() => void restore()}>恢复上一版</button>
           <button className="btn" disabled={!dirty}
             title={dirty ? '放弃本次未保存的修改，回到上次保存的内容' : '当前没有未保存的修改'}
             onClick={() => { setDraft(structuredClone(original)); setTestResults({}); setError(null); }}>撤销修改</button>

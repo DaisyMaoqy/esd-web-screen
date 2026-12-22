@@ -58,7 +58,6 @@ async function main() {
     && Array.isArray(linksDoc.json?.data?.areas) && typeof linksDoc.json?.data?.version === 'number'
     && Array.isArray(linksDoc.json?.data?.links?.[0]?.slaves));
   check('未登录保存链路配置 401', (await call('PUT', '/links', { links: [], areas: [] })).status === 401);
-  check('未登录恢复上一版 401', (await call('POST', '/links/restore')).status === 401);
   check('未知路由 404', (await call('GET', '/nope')).status === 404);
   check('越界参数 400', (await call('GET', '/readings?limit=999')).status === 400);
 
@@ -168,11 +167,6 @@ async function main() {
       const p01 = (await call('GET', '/snapshot')).json?.data?.points?.find(p => p.id === 'P01');
       check('独立阈值立即覆盖全局判级', p01?.level === 3, `level=${p01?.level}`);
 
-      const restored = await call('POST', '/links/restore', undefined, token);
-      check('恢复上一版', restored.status === 200 && restored.json?.data?.links?.[0]?.slaves?.[0]?.levels === null);
-      const p01After = (await call('GET', '/snapshot')).json?.data?.points?.find(p => p.id === 'P01');
-      check('恢复后判级回到全局阈值', p01After?.level === 0, `level=${p01After?.level}`);
-
       const probeLink = await call('POST', '/links/L3/test', { link: baseCfg.links[0] }, token);
       check('链路测试连接（只读探测）', probeLink.status === 200 && probeLink.json?.data?.reachable === true);
       const mockLink = { ...baseCfg.links[0], linkId: 'L5', mock: true };
@@ -228,7 +222,6 @@ async function main() {
         check('viewer 保存风机配置 403', (await call('PUT', `/fans/${mainId}/config`, base, vToken)).status === 403);
         check('viewer 控制风机 403', (await call('POST', `/fans/${mainId}/command`, { command: 'run' }, vToken)).status === 403);
         check('viewer 测试连接 403', (await call('POST', `/fans/${mainId}/relay/test`, {}, vToken)).status === 403);
-        check('viewer 恢复上一版 403', (await call('POST', '/links/restore', undefined, vToken)).status === 403);
         check('viewer 查看用户列表 403', (await call('GET', '/users', undefined, vToken)).status === 403);
       }
       if (!authStatic) {

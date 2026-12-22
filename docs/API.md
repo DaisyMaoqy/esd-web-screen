@@ -27,7 +27,6 @@ Base：`/api/v1`。成功响应 `{ "code":0, "message":"ok", "data":..., "reques
 | POST | `/fans/:id/relay/test` | **admin** | 「测试连接」只读探测，请求体可选 `{relay}` 草稿 |
 | GET | `/links` | 否 | 采集链路配置（链路 + 从站通道 + 厂区 + 版本号） |
 | PUT | `/links` | **admin** | 整份保存链路配置，自动留存上一版并立即重算快照 |
-| POST | `/links/restore` | **admin** | 恢复上一版（与当前版本互换，可再次恢复） |
 | POST | `/links/:linkId/test` | **admin** | 链路「测试连接」只读探测，请求体可选 `{link}` 草稿 |
 | POST | `/fans/:id/command` | **admin** | 控制风机 `{ "command":"run" \| "stop" }` |
 | GET | `/config` | 否 | 全局阈值 + 声音提醒 |
@@ -179,7 +178,7 @@ Base：`/api/v1`。成功响应 `{ "code":0, "message":"ok", "data":..., "reques
 1. 链路标识、厂区编码唯一；`deviceId` **跨链路全局唯一**（重复会导致数据互相覆盖，返回 400）；同一链路内从站地址唯一。
 2. `levels` 非 null 时须满足 `0 < level1 < level2 < level3 ≤ 3000`；`SnapshotService` 按 `deviceId` 用独立阈值覆盖全局阈值判级（对应桌面工具 `levelsFor(deviceId)`），保存后立刻重算快照。
 3. `mock=true` 的链路隐藏「测试连接」，调用时只做参数检查、不触碰网络设备。
-4. 整份参数**写回第三方接口**（`ParamGateway.write`，写前拉最新避免覆盖并发修改）；网关在进程内留存上一版，`POST /links/restore` 把上一版写回第三方并与当前版本互换。第三方若有版本历史接口，可改为调用该接口。
+4. 整份参数**写回第三方接口**（`ParamGateway.write`，写前拉最新避免覆盖并发修改）。本系统不保留本地「上一版」快照，也不提供回滚接口：历史版本与回滚统一走第三方参数接口自己的版本历史。
 5. 本系统**不直连串口服务器**：链路配置是元数据，用于点位归属、独立阈值判级与点位映射；连通性探测复用第三方只读接口 `UPSTREAM_RELAY_TEST_PATH`。
 
 ## 四、校验与错误码
