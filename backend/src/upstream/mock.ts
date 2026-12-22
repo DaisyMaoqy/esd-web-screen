@@ -46,7 +46,7 @@ export class MockUpstreamClient implements UpstreamClient {
       };
     });
     const readings: Reading[] = points.map((p, i) => ({
-      id: `R-${this.tick}-${i}`, area: p.area, point: p.name,
+      id: `R-${this.tick}-${i}`, pointId: p.id, area: p.area, point: p.name,
       valueV: p.fieldV, level: 0,
       temperature: `${p.temperature?.toFixed(1)}℃`, humidity: `${p.humidity?.toFixed(1)}%`,
       time: hhmmss(new Date(Date.now() - i * 37_000)),

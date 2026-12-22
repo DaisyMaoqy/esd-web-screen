@@ -20,6 +20,8 @@ export interface PointSnapshot {
 
 export interface Reading {
   id: string;
+  /** 对应的点位主键（用于点行打开点位详情；上游未给时前端按名称回退匹配） */
+  pointId?: string;
   area: string;
   point: string;
   valueV: number;

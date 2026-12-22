@@ -10,6 +10,8 @@ export interface PointSnapshot {
 }
 export interface Reading {
   id: string; area: string; point: string; valueV: number; level: AlarmLevel;
+  /** 点位主键（后端透传；缺省时按名称匹配点位） */
+  pointId?: string;
   temperature: string; humidity: string; time: string;
 }
 export interface OfflineEvent { id: string; area: string; point: string; status: string; time: string }

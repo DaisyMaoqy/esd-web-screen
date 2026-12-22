@@ -53,7 +53,7 @@ export default function App() {
           onNotify={pushNotice} onOpenDetail={setDetailPointId} />
       </div>
       <div className="bottom">
-        <RealtimeTable snapshot={snapshot} />
+        <RealtimeTable snapshot={snapshot} onOpenDetail={setDetailPointId} />
         <OfflineTable snapshot={snapshot} />
       </div>
       <ConfigModal open={configOpen} onClose={() => setConfigOpen(false)} snapshot={snapshot}

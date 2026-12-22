@@ -399,6 +399,7 @@ export class MqttUpstreamClient implements UpstreamClient {
     this.readings.delete(id);
     this.readings.set(id, {
       id: `${id}-${now}-${++this.seq}`,
+      pointId: id,
       area: point.area,
       point: name,
       valueV: point.fieldV,

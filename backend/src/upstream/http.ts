@@ -56,7 +56,10 @@ export function normalizePoints(v: unknown): PointSnapshot[] {
 export function normalizeReadings(v: unknown): Reading[] {
   const rows = asArray((v as AnyObj)?.readings ?? (v as AnyObj)?.data?.readings ?? v);
   return rows.map((r, i) => ({
-    id: str(r.id, `R${i}`), area: str(r.area, '-'), point: str(r.point ?? r.pointName, '-'),
+    id: str(r.id, `R${i}`),
+    // 上游给了设备编号就带上，供「点行打开点位详情」用它精确定位
+    pointId: str(r.pointId ?? r.deviceId ?? r.sensorNumber, '') || undefined,
+    area: str(r.area, '-'), point: str(r.point ?? r.pointName, '-'),
     valueV: num(r.valueV ?? r.value ?? r.voltage), level: 0 as AlarmLevel,
     temperature: str(r.temperature, '--'), humidity: str(r.humidity, '--'),
     time: str(r.time ?? r.timestamp, ''),

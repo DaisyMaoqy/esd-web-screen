@@ -49,6 +49,11 @@
 .tbl-wrap tbody td{height:clamp(19px,2.15vh,24px);text-align:center;color:var(--text);border-bottom:1px solid rgba(var(--line-legacy),.1);font-family:Consolas,"Microsoft YaHei",monospace}
 .tbl-wrap tbody tr:nth-child(even){background:rgba(20,70,120,.13)}
 .tbl-wrap tbody tr:hover{background:rgba(var(--line-legacy),.12)}
+/* 可点行：整行点开点位详情（与卡片同入口），给出手型与聚焦环，键盘也能进 */
+.tbl-wrap tbody tr.row-link{cursor:pointer}
+.tbl-wrap tbody tr.row-link:hover{background:rgba(var(--line-legacy),.2)}
+.tbl-wrap tbody tr.row-link:hover td:first-child{box-shadow:inset 2px 0 0 var(--cyan)}
+.tbl-wrap tbody tr.row-link:focus-visible{outline:1px solid var(--cyan);outline-offset:-1px}
 .tbl-wrap td.num{font-family:Consolas,monospace;color:var(--text-strong)}
 .tbl-wrap td.v-blue{color:var(--lv-0)}
 .tbl-wrap td.v-yellow{color:var(--lv-1)}
