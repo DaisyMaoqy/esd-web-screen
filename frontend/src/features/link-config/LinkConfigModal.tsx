@@ -307,7 +307,8 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
                   <label>端口<input type="number" min={1} max={65535} value={l.port} onChange={e => patchLink(li, { port: Number(e.target.value) })} /></label>
                   <label>间隔ms<input type="number" min={200} max={600000} value={l.interval} onChange={e => patchLink(li, { interval: Number(e.target.value) })} /></label>
                   <label>超时ms<input type="number" min={2000} max={60000} value={l.timeout} onChange={e => patchLink(li, { timeout: Number(e.target.value) })} /></label>
-                  <label className="chk"><input type="checkbox" checked={l.mock} onChange={e => patchLink(li, { mock: e.target.checked })} />模拟模式</label>
+                  <label className="chk" title="勾选后本链路不连真实设备：该链路每个从站都会作为「模拟点位」出现在大屏上，数值按剧本动态变化（正常→报警→回落），仅用于演示">
+                    <input type="checkbox" checked={l.mock} onChange={e => patchLink(li, { mock: e.target.checked })} />模拟模式</label>
                   <label className="chk"><input type="checkbox" checked={l.enabled} onChange={e => patchLink(li, { enabled: e.target.checked })} />启用链路</label>
                   {!l.mock && (
                     <button className="btn" disabled={testingId === l.linkId} onClick={() => void testLink(l)}>
@@ -346,15 +347,9 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
                         <input className="lk-device" value={parts.device} maxLength={32 - parts.area.length}
                           placeholder="设备名，如 M03A" title="设备名，与厂区编码拼成完整点位名称（最长 32 字符）"
                           onChange={e => patchChannel(li, ci, { label: parts.area + e.target.value })} />
-                        <input className="lk-device-id" value={s.deviceId} maxLength={32} list="lk-live-points"
-                          placeholder="如 ESD-01" title="通道 ID，与第三方点位主键（machineId:设备编号）一致才能对上实时数据与模拟值"
+                        <input className="lk-device-id" value={s.deviceId} maxLength={32}
+                          placeholder="如 ESD-01" title="通道 ID，全局唯一；勾了「模拟模式」时它会作为模拟点位的主键出现在大屏上"
                           onChange={e => patchChannel(li, ci, { deviceId: e.target.value })} />
-                        <input type="number" className={`lk-mockv ${l.mock ? '' : 'lk-off'}`} min={-3000} max={3000}
-                          value={s.mockV ?? ''} placeholder="模拟V"
-                          title={l.mock
-                            ? '模拟模式已开启：保存后大屏用该电压替换此点位的实时值（仅演示，不驱动设备、不写回第三方）'
-                            : '模拟模式未开启：勾选本链路「模拟模式」后此值才在大屏生效'}
-                          onChange={e => patchChannel(li, ci, { mockV: e.target.value === '' ? null : Number(e.target.value) })} />
                         <label className="chk"><input type="checkbox" checked={s.levels !== null}
                           onChange={e => patchChannel(li, ci, { levels: e.target.checked ? { ...globalLevels } : null })} />独立阈值</label>
                         {s.levels && (
@@ -379,12 +374,6 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
 
         <div className="modal-actions">
           <span className="form-error">{error}</span>
-          {/* 实时点位主键备选：让 deviceId 一键对齐现有设备，模拟电压才能命中 */}
-          <datalist id="lk-live-points">
-            {(snapshot?.points ?? []).map(p => (
-              <option key={p.id} value={p.id}>{`${p.area} · ${p.name}（${p.code}）`}</option>
-            ))}
-          </datalist>
           {!authed && <button className="btn" onClick={onNeedLogin}>仅管理员可编辑</button>}
           <button className="btn" disabled={saving} onClick={() => void restore()}>恢复上一版</button>
           <button className="btn" onClick={() => { setDraft(structuredClone(original)); setTestResults({}); setError(null); }}>重置</button>

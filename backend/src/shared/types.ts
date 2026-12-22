@@ -123,8 +123,6 @@ export interface AcqChannel {
   label: string;
   /** 独立阈值；null = 用全局阈值（对应桌面工具 levelsFor(deviceId)） */
   levels: LevelConfig | null;
-  /** 模拟电压(V)：所在链路勾了「模拟模式」时，用它替换大屏该点位的实时值（演示用，不驱动设备） */
-  mockV?: number | null;
   /** 加入配置时间戳（ISO），用于按时间倒序；旧数据可缺省 */
   createdAt?: string;
 }

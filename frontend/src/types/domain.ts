@@ -54,8 +54,6 @@ export interface RelayTestResult {
 export interface AreaOption { prefix: string; name: string }
 export interface AcqChannel {
   slave: number; deviceId: string; label: string; levels: LevelConfig | null;
-  /** 模拟电压(V)：所在链路勾「模拟模式」时，用它替换大屏该点位的实时值（演示用） */
-  mockV?: number | null;
   /** 加入配置的时间戳（ISO），用于按时间倒序排列；旧数据缺省视为最早 */
   createdAt?: string;
 }

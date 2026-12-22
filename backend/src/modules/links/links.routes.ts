@@ -19,8 +19,6 @@ const channelSchema = z.object({
   deviceId: z.string().min(1).max(32),
   label: z.string().min(1).max(32),
   levels: levelsSchema.nullable(),
-  /** 模拟电压(V)：链路勾了「模拟模式」时用它替换大屏该点位的实时值，仅用于演示 */
-  mockV: z.number().min(-3000).max(3000).nullable().optional(),
   createdAt: z.string().optional(),
 });
 

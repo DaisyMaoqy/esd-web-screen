@@ -7,11 +7,25 @@ import type { TrendBuffer } from './TrendBuffer.js';
 import { logger } from '../shared/logger.js';
 import { env } from '../config/env.js';
 import { CadenceController } from './CadenceController.js';
-import type { AlarmLevel, FanStatus, LevelConfig, PointSnapshot, ScreenSnapshot } from '../shared/types.js';
+import type { AcqConfigDoc, AlarmLevel, FanStatus, LevelConfig, PointSnapshot, Reading, ScreenSnapshot } from '../shared/types.js';
 
 const LEVEL_LABEL = ['无', '一级', '二级', '三级'];
 /** 风机三态：run=报警运行（变红转动）/ stop=正常待机（不转）/ fault=无值停机（置灰） */
 const FAN_LABEL = { run: '运行', stop: '待机', fault: '停机' } as const;
+
+/** 模拟模式（演示）生成出来的一条点位：不连设备，值按剧本动，只为看大屏效果 */
+interface DemoPoint {
+  id: string;
+  machineId?: string;
+  code: string;
+  area: string;
+  name: string;
+  valueV: number;
+  levels: LevelConfig;
+}
+
+const hhmmss = (d: Date): string =>
+  [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
 
 export function gradeByVoltage(v: number, levels: { level1: number; level2: number; level3: number }): AlarmLevel {
   const a = Math.abs(v);
@@ -34,6 +48,16 @@ export class SnapshotService {
   private static readonly HYST = 0.05;
   /** 换档需要连续成立的帧数：500ms 档约 1.5s，既能滤毛刺又不至于迟钝 */
   private static readonly MIN_FRAMES = 3;
+
+  /**
+   * 模拟模式（演示）剧本：一个 64 秒循环，秒数 → 静电压(V)。
+   * 从正常值爬到三级报警、再跌回正常、再走一段负压，让大屏的卡片/KPI/趋势/告警都有东西看。
+   */
+  private static readonly DEMO_CYCLE_MS = 64_000;
+  private static readonly DEMO_KEYS: ReadonlyArray<readonly [number, number]> = [
+    [0, 46], [6, 140], [12, 470], [18, 980], [24, 1520],
+    [30, 930], [36, 300], [42, 78], [48, -420], [54, -900], [60, -160], [64, 46],
+  ];
 
   /** 当前推送周期（Poller 据此重挂定时器；mock/http 拉模式没有实测值 → 回落 env 轮询间隔） */
   get pushIntervalMs(): number {
@@ -94,6 +118,54 @@ export class SnapshotService {
     return st.level;
   }
 
+  /**
+   * 按剧本取某个演示点位当前应显示的电压：每个从站给一个相位偏移，
+   * 各点位错峰爬升/回落，避免整屏数字整齐划一地一起跳。
+   */
+  private demoValueV(seed: number): number {
+    const now = Date.now();
+    const t = ((now + seed * 7_300) % SnapshotService.DEMO_CYCLE_MS) / 1000; // 秒
+    const keys = SnapshotService.DEMO_KEYS;
+    let i = 0;
+    while (i < keys.length - 2 && keys[i + 1][0] <= t) i++;
+    const [t0, v0] = keys[i];
+    const [t1, v1] = keys[i + 1];
+    const k = Math.min(1, Math.max(0, (t - t0) / (t1 - t0 || 1)));
+    const smooth = k * k * (3 - 2 * k); // smoothstep：进出段平滑，不像线性斜坡那么假
+    // 小幅噪声：读数有毛刺才像真实采样；幅度压在 5V 内，不影响判级
+    const noise = Math.sin(now / 470 + seed * 1.7) * 3 + Math.sin(now / 137 + seed * 3.1) * 1.5;
+    return Math.round((v0 + (v1 - v0) * smooth + noise) * 10) / 10;
+  }
+
+  /**
+   * 模拟模式（演示）：链路勾了「模拟模式」后，该链路的每个从站都生成一个大屏点位。
+   * 点位只用于展示，不读设备、不写第三方；厂区取点位名称的厂区前缀，设备编号取通道 ID 尾段。
+   */
+  private demoPlan(doc: AcqConfigDoc, fallback: LevelConfig): DemoPoint[] {
+    const out: DemoPoint[] = [];
+    const seen = new Set<string>();
+    for (const link of doc.links) {
+      if (!link.mock) continue;
+      for (const s of link.slaves) {
+        const id = s.deviceId.trim();
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const hit = doc.areas.find(a => a.prefix && s.label.startsWith(a.prefix));
+        const raw = hit ? s.label.slice(hit.prefix.length) : s.label;
+        out.push({
+          id,
+          machineId: id.includes(':') ? id.split(':')[0] : undefined,
+          code: id.split(':').pop() || id,
+          area: hit ? hit.prefix.replace(/-+$/, '') : '',
+          name: raw.trim() || `S${s.slave}`,
+          valueV: this.demoValueV(s.slave + (link.linkId.length % 7) * 13),
+          levels: s.levels ?? fallback,
+        });
+      }
+    }
+    return out;
+  }
+
   async refresh(): Promise<ScreenSnapshot | null> {
     if (this.ticking) return this.snapshots.get();
     this.ticking = true;
@@ -110,45 +182,36 @@ export class SnapshotService {
         for (const s of l.slaves) if (s.levels) channelLevels.set(s.deviceId, s.levels);
       }
       /**
-       * 模拟模式（演示用）：链路勾了「模拟模式」且从站填了「模拟电压」时，
-       * 用该值顶替大屏显示的实时值——第三方采集照常跑，只是屏幕上换成能看效果的数值。
-       * 键同时收 deviceId 和其后的设备编号，配置里写 `machine-001:W03Z-GZ` 或只写 `W03Z-GZ` 都能命中。
+       * 模拟模式（演示用）：链路勾了「模拟模式」后，这条链路的每个从站都作为一条「模拟点位」
+       * 同步出现在大屏上，值按剧本动态变化（爬升→三级报警→回落→负压），不需要填任何电压、
+       * 也不需要真实设备。真实采集照常跑，真实点位不受影响；若某演示点位的主键与真实点位
+       * 相同，则用演示值顶替该点位，避免同一点位出两张卡。
        */
-      const mockV = new Map<string, number>();
+      const demo = this.demoPlan(doc, cfg.levels);
+      const demoById = new Map(demo.map(d => [d.id, d]));
       const topology = this.upstream.liveTopology?.() ?? null;
-      /** (串口服务器 host:port + 从站地址) → 实时点位主键：配置 deviceId 没对齐时的兜底匹配 */
-      const addrKey = new Map<string, string>();
-      for (const l of topology?.links ?? []) {
-        for (const s of l.sensors) {
-          if (s.addr == null) continue;
-          addrKey.set(`${l.host}:${l.port}:${s.addr}`, s.id);
-        }
+      const ts = new Date().toISOString();
+      const realIds = new Set(raw.points.map(p => p.id));
+      const merged: Array<{ p: PointSnapshot; demo?: DemoPoint }> = raw.points.map(p => ({ p, demo: demoById.get(p.id) }));
+      for (const d of demo) {
+        if (realIds.has(d.id)) continue;
+        merged.push({
+          demo: d,
+          p: {
+            id: d.id, machineId: d.machineId, code: d.code, area: d.area, name: d.name,
+            fieldV: d.valueV, level: 0, levelLabel: LEVEL_LABEL[0],
+            fanStatus: 'stop', fanLabel: FAN_LABEL.stop, online: true,
+            temperature: null, humidity: null, updatedAt: ts,
+          },
+        });
       }
-      for (const l of doc.links) {
-        if (!l.mock) continue;
-        for (const s of l.slaves) {
-          if (s.mockV == null || !Number.isFinite(s.mockV)) continue;
-          mockV.set(s.deviceId, s.mockV);
-          const tail = s.deviceId.split(':').pop();
-          if (tail) mockV.set(tail, s.mockV);
-          // 现场常见情况：配置里的 deviceId 还是 ESD-01/P01 占位，没跟第三方点位主键对齐，
-          // 此时按「同一条串口链路 + 同一从站地址」认到实际点位，模拟值照样能看出效果。
-          const byAddr = addrKey.get(`${l.host}:${l.port}:${s.slave}`);
-          if (byAddr) {
-            mockV.set(byAddr, s.mockV);
-            const addrTail = byAddr.split(':').pop();
-            if (addrTail) mockV.set(addrTail, s.mockV);
-          }
-        }
-      }
-      const points: PointSnapshot[] = raw.points.map(p => {
-        // 模拟模式：链路勾了「模拟模式」且从站填了模拟电压时，用该值顶替真实采集值（演示/预览用，不写回第三方）
-        const simV = mockV.get(p.id) ?? mockV.get(p.code);
-        const sim = simV != null;
-        const fieldV = sim ? simV : p.fieldV;
+      const points: PointSnapshot[] = merged.map(({ p, demo: d }) => {
+        // 模拟点位：显示值取剧本值，永远在线；真实点位沿用上游值
+        const sim = d != null;
+        const fieldV = d ? d.valueV : p.fieldV;
         const online = sim ? true : p.online;
         // 滞回 + 连续帧确认：阈值附近来回抖不会反复刷告警（详见 stableLevel）
-        const level = this.stableLevel(p.id, fieldV, channelLevels.get(p.id) ?? cfg.levels);
+        const level = this.stableLevel(p.id, fieldV, d?.levels ?? channelLevels.get(p.id) ?? cfg.levels);
         // 风机工况默认按静电压派生：无值/离线→停机置灰；报警→运行变红转动；正常→待机不转
         const noValue = !online || fieldV == null || !Number.isFinite(fieldV);
         const derived: FanStatus = noValue ? 'fault' : level > 0 ? 'run' : 'stop';
@@ -156,7 +219,7 @@ export class SnapshotService {
         const fanStatus: FanStatus = raw.fanStatusAuthoritative && !sim ? p.fanStatus : derived;
         return {
           ...p,
-          fieldV: sim ? simV : p.fieldV,
+          fieldV,
           online,
           ...(sim ? { simulated: true } : {}),
           level,
@@ -169,7 +232,7 @@ export class SnapshotService {
       // 同名却解析出不同阈值者标记为歧义（null），读数回落全局，避免误染同名通道。
       const levelsByName = new Map<string, LevelConfig | null>();
       for (const p of points) {
-        const lv = channelLevels.get(p.id) ?? cfg.levels;
+        const lv = demoById.get(p.id)?.levels ?? channelLevels.get(p.id) ?? cfg.levels;
         const prev = levelsByName.get(p.name);
         if (prev === null) continue;
         if (prev === undefined) { levelsByName.set(p.name, lv); continue; }
@@ -177,7 +240,6 @@ export class SnapshotService {
           levelsByName.set(p.name, null);
         }
       }
-      const ts = new Date().toISOString();
       // 采集节奏：按实测最快传感器间隔决定本帧推送周期（档位带滞回，避免抖动）
       const sample = this.upstream.diagnostics?.().sample;
       const pushMs = this.cadence.update(sample?.minIntervalMs ?? null, points.length);
@@ -198,6 +260,29 @@ export class SnapshotService {
       for (const p of points) lv[p.level]++;
       let peakV = this.trend.peakAbs(120_000, pushMs);
       for (const p of points) if (p.online) peakV = Math.max(peakV, Math.abs(p.fieldV));
+      // 底部实时表格：模拟点位各出一行（带「模拟」标记），真实点位沿用上游读数；
+      // 同主键已被演示值顶替的不再重复出行。
+      const byId = new Map(points.map(p => [p.id, p]));
+      const demoIds = new Set(demo.map(d => d.id));
+      const clock = hhmmss(new Date(ts));
+      const simRows: Reading[] = demo.flatMap(d => {
+        const p = byId.get(d.id);
+        return p ? [{
+          id: `SIM-${d.id}`, pointId: d.id, area: d.area, point: d.name,
+          valueV: p.fieldV, level: p.level, simulated: true,
+          temperature: '--', humidity: '--', time: clock,
+        }] : [];
+      });
+      const readings: Reading[] = [
+        ...simRows.slice(0, 12),
+        ...raw.readings
+          .filter(r => !(r.pointId && demoIds.has(r.pointId)))
+          .slice(0, 6)
+          .map(r => ({
+            ...r,
+            level: gradeByVoltage(r.valueV, levelsByName.get(r.point) ?? cfg.levels),
+          })),
+      ];
       const snapshot: ScreenSnapshot = {
         ts,
         overview: {
@@ -221,20 +306,7 @@ export class SnapshotService {
           pushIntervalMs: pushMs,
         },
         points,
-        // 与卡片/点位详情同源判级：readings.point 是点位显示名（非 deviceId）。
-        // 按显示名索引独立阈值；同名点位配了不同阈值视为歧义，回落全局阈值，
-        // 避免把某通道的独立阈值误染到同名但走全局阈值的读数行。
-        readings: raw.readings.slice(0, 12).map(r => {
-          // 模拟模式同样作用到表格行：按点位主键命中就用模拟值
-          const simV = mockV.get(r.pointId ?? '');
-          const valueV = simV ?? r.valueV;
-          return {
-            ...r,
-            valueV,
-            ...(simV != null ? { simulated: true } : {}),
-            level: gradeByVoltage(valueV, levelsByName.get(r.point) ?? cfg.levels),
-          };
-        }),
+        readings,
         offlineEvents: raw.offlineEvents.slice(0, 12),
         legend: cfg.levels,
         broadcastText: this.broadcastText(points),
