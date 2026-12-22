@@ -13,9 +13,11 @@ interface Props {
   onOpenAlarms: () => void;
   onOpenLogin: () => void;
   onLogout: () => void;
-  /** 报警声开关（点了会同时解锁浏览器音频） */
+  /** 报警声开关：管理员改的是配置里的总开关，其他人只在本机静音 */
   soundOn: boolean;
   soundReady: boolean;
+  soundCanEdit: boolean;
+  soundBusy: boolean;
   onToggleSound: () => void;
 }
 
@@ -26,7 +28,7 @@ const nowText = () => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${WEEK[d.getDay()]} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 };
 
-export function Header({ snapshot, conn, authed, role, onOpenConfig, onOpenLinks, onOpenUsers, onOpenAlarms, onOpenLogin, onLogout, soundOn, soundReady, onToggleSound }: Props) {
+export function Header({ snapshot, conn, authed, role, onOpenConfig, onOpenLinks, onOpenUsers, onOpenAlarms, onOpenLogin, onLogout, soundOn, soundReady, soundCanEdit, soundBusy, onToggleSound }: Props) {
   const [clock, setClock] = useState(nowText());
   useEffect(() => {
     const t = window.setInterval(() => setClock(nowText()), 1000);
@@ -44,13 +46,18 @@ export function Header({ snapshot, conn, authed, role, onOpenConfig, onOpenLinks
       </div>
       <div className="title">中科飞龙（广州）静电监控系统<span /></div>
       <div className="h-right">
-        {/* 报警声开关对所有人可见：报警时按等级响，点一下静音；首次点击同时解锁浏览器音频 */}
+        {/* 报警声开关对所有人可见；管理员点它 = 改「配置 → 声音提醒」总开关，两边始终一致 */}
         <button
           className={`top-btn sound-btn ${soundOn ? '' : 'muted'}`}
           onClick={onToggleSound}
-          title={soundOn
-            ? (soundReady ? '报警时按等级发声，点击静音' : '点击后启用报警声（浏览器需一次交互才能播放）')
-            : '当前静音，点击开启报警声'}
+          disabled={soundBusy}
+          title={soundCanEdit
+            ? (soundOn
+              ? '报警时按等级发声；点击关闭（等同「配置 → 声音提醒」总开关）'
+              : '报警声已关闭（配置里的总开关）；点击开启，所有大屏一起生效')
+            : (soundOn
+              ? '报警时按等级发声；点击仅在本机关闭，不影响大屏其他人'
+              : '本机已静音；点击恢复（服务端总开关如需关闭请让管理员操作）')}
         >
           {soundOn ? (soundReady ? '🔊 报警声' : '🔈 报警声') : '🔇 静音'}
         </button>

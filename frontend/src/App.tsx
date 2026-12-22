@@ -27,8 +27,8 @@ export default function App() {
   const [alarmsOpen, setAlarmsOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [detailPointId, setDetailPointId] = useState<string | null>(null);
-  // 报警声：不同等级发不同音色/节奏，可静音，尊重配置里的声音提醒开关
-  const sound = useAlarmSound(snapshot, lastAlarm);
+  // 报警声：不同等级发不同音色/节奏；管理员点顶栏按钮 = 改配置里的总开关，其他人只在本地静音
+  const sound = useAlarmSound(snapshot, lastAlarm, role === 'admin');
 
   useEffect(() => {
     const off = onAuthChange((t, r) => { setAuthed(Boolean(t)); setRole(r); });
@@ -50,7 +50,8 @@ export default function App() {
         onOpenConfig={() => setConfigOpen(true)} onOpenLinks={() => setLinksOpen(true)}
         onOpenUsers={() => setUsersOpen(true)} onOpenAlarms={() => setAlarmsOpen(true)}
         onOpenLogin={() => setLoginOpen(true)} onLogout={() => void logout()}
-        soundOn={!sound.muted} soundReady={sound.ready} onToggleSound={sound.toggle} />
+        soundOn={sound.soundOn} soundReady={sound.ready} soundCanEdit={sound.canEdit}
+        soundBusy={sound.pending} onToggleSound={() => void sound.toggle()} />
       <div className="main">
         <OverviewPanel overview={snapshot?.overview} />
         <PointCards snapshot={snapshot} authed={isAdmin} onNeedLogin={() => setLoginOpen(true)}
