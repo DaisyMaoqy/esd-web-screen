@@ -42,13 +42,17 @@
 .bottom{height:max(22%,193px);flex:none;display:grid;grid-template-columns:minmax(0,6fr) minmax(0,4fr);gap:10px;min-height:0}
 .tbl-panel{display:flex;flex-direction:column;min-height:0}
 /* ⑦ 报备：行高上限 27→24（本轮保持不动）；本轮再把上下内边距 2/4→0 让出 6px，行高与 overflow:hidden 不变 */
-.tbl-wrap{flex:1;min-height:0;overflow:hidden;padding:0 12px}
+.tbl-wrap{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 12px;scrollbar-width:none;-ms-overflow-style:none}
+/* 跑马灯自动滚动时隐藏滚动条，避免"内容重复"的错觉；滚轮/触摸仍可手动查看 */
+.tbl-wrap::-webkit-scrollbar{display:none;width:0;height:0}
 /* 大屏底部两张实时/离线表专用；作用域收敛，避免污染 3 张弹窗表格 */
 .tbl-wrap table{width:100%;border-collapse:collapse;font-size:clamp(10px,.76vw,13px)}
-.tbl-wrap thead th{height:26px;color:var(--cyan);font-weight:400;letter-spacing:1px;background:linear-gradient(90deg,rgba(18,70,125,.6),rgba(10,40,75,.25));border-bottom:1px solid var(--line);text-align:center}
+.tbl-wrap thead th{height:26px;color:var(--cyan);font-weight:400;letter-spacing:1px;background:linear-gradient(90deg,rgba(18,70,125,.6),rgba(10,40,75,.25));border-bottom:1px solid var(--line);text-align:center;position:sticky;top:0;z-index:2}
 .tbl-wrap tbody td{height:clamp(19px,2.15vh,24px);text-align:center;color:var(--text);border-bottom:1px solid rgba(var(--line-legacy),.1);font-family:Consolas,"Microsoft YaHei",monospace}
 .tbl-wrap tbody tr:nth-child(even){background:rgba(20,70,120,.13)}
 .tbl-wrap tbody tr:hover{background:rgba(var(--line-legacy),.12)}
+/* 跑马灯复制体：与原数据同款样式，只做无缝衔接，不参与点击态高亮以外的语义 */
+.tbl-wrap tbody.grid-clone{pointer-events:auto}
 /* 可点行：整行点开点位详情（与卡片同入口），给出手型与聚焦环，键盘也能进 */
 .tbl-wrap tbody tr.row-link{cursor:pointer}
 .tbl-wrap tbody tr.row-link:hover{background:rgba(var(--line-legacy),.2)}

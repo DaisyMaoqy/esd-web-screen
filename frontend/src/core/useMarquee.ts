@@ -1,0 +1,75 @@
+import { useEffect, useRef, useState } from 'react';
+
+/** 滚动速度：0.024 px/ms ≈ 24px/秒（与桌面工具 ESD-CONFIG 大屏一致） */
+const SPEED = 0.024;
+
+/**
+ * 底部列表自动跑马灯（对齐桌面工具 `tables.js` 的 `initTableAutoScroll`）：
+ *
+ * - 内容超出一屏时，把数据行**再复制一份**拼在真实行后面，滚到真实内容末尾时
+ *   用 `scrollTop -= 原内容高度` 回绕，画面无缝衔接、看不到"跳回顶部"。
+ * - 用 rAF 按时间增量推进，`scrollTop` 只能取整，所以做亚像素累计（acc），
+ *   否则每帧 +0.4px 会被取整成 0，看起来完全不动。
+ * - 鼠标移入暂停，方便现场手动看某一行；移出恢复。
+ */
+export function useMarquee() {
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLTableSectionElement | null>(null);
+  const hoverRef = useRef(false);
+  const accRef = useRef(0);
+  const [loop, setLoop] = useState(false);
+
+  // 只在「真实行」比可视区高时才需要复制体；测量 tbody 自身高度，不受复制体影响
+  useEffect(() => {
+    const box = boxRef.current;
+    const body = bodyRef.current;
+    if (!box || !body) return;
+    const measure = () => setLoop(body.scrollHeight > box.clientHeight + 2);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    ro.observe(body);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const body = bodyRef.current;
+    if (!box || !body) return;
+    if (!loop) {
+      box.scrollTop = 0;
+      accRef.current = 0;
+      return;
+    }
+    let raf = 0;
+    let last = 0;
+    const step = (ts: number) => {
+      if (!last) last = ts;
+      const dt = Math.min(100, ts - last); // 切走标签页再回来时 dt 会很大，压到 100ms 防跳
+      last = ts;
+      const wrapAt = body.offsetHeight;
+      const max = box.scrollHeight - box.clientHeight;
+      if (!hoverRef.current && wrapAt > 0 && max > 0) {
+        if (box.scrollTop >= wrapAt) {
+          box.scrollTop -= wrapAt;
+          accRef.current = 0;
+        } else {
+          accRef.current += dt * SPEED;
+          const add = Math.floor(accRef.current);
+          if (add > 0) {
+            accRef.current -= add;
+            box.scrollTop = Math.min(max, box.scrollTop + add);
+          }
+        }
+      }
+      raf = window.requestAnimationFrame(step);
+    };
+    raf = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(raf);
+  }, [loop]);
+
+  const onMouseEnter = () => { hoverRef.current = true; accRef.current = 0; };
+  const onMouseLeave = () => { hoverRef.current = false; accRef.current = 0; };
+
+  return { boxRef, bodyRef, loop, onMouseEnter, onMouseLeave };
+}
