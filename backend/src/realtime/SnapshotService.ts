@@ -24,6 +24,13 @@ export function gradeByVoltage(v: number, levels: { level1: number; level2: numb
 export class SnapshotService {
   private activeAlarms = new Map<string, string>(); // pointId -> eventId
   private ticking = false;
+  /** 每个点位的等级状态机（滞回 + 连续帧计数），防止单帧尖峰刷告警 */
+  private readonly levelState = new Map<string, { level: AlarmLevel; cand: AlarmLevel; frames: number }>();
+
+  /** 告警回差带：降档要跌破下边界 ×(1-5%) 才算，抵消传感器读数的正常波动 */
+  private static readonly HYST = 0.05;
+  /** 换档需要连续成立的帧数：与推送周期同量级，既能滤毛刺又不至于迟钝 */
+  private static readonly MIN_FRAMES = 3;
 
   constructor(
     private readonly upstream: UpstreamClient,
@@ -33,6 +40,51 @@ export class SnapshotService {
     private readonly params: ParamGateway,
     private readonly trend: TrendBuffer,
   ) {}
+
+  /**
+   * 带滞回与最短持续的判级（告警滞回）：
+   * - 升档：按严格阈值立即成为候选（不延迟发现告警）；
+   * - 降档：阈值整体下压 5%，只有确实跌破下边界才成为候选（不会被阈值附近的抖动反复拉进拉出）；
+   * - 候选必须连续 MIN_FRAMES 帧成立才真正切换，单帧毛刺不会产生告警事件、也不会让红卡闪一下。
+   */
+  private stableLevel(id: string, v: number, levels: LevelConfig): AlarmLevel {
+    let st = this.levelState.get(id);
+    // 首次见到该点位：从 0 级起步，同样要走连续帧确认，避免重启瞬间的单帧尖峰直接弹告警
+    if (!st) {
+      st = { level: 0, cand: 0, frames: 0 };
+      this.levelState.set(id, st);
+    }
+    const prevLevel: AlarmLevel = st.level;
+    const raw = gradeByVoltage(v, levels);
+    let cand: AlarmLevel;
+    if (raw >= prevLevel) {
+      cand = raw; // 升档/持平：严格阈值
+    } else {
+      const soft: LevelConfig = {
+        level1: levels.level1 * (1 - SnapshotService.HYST),
+        level2: levels.level2 * (1 - SnapshotService.HYST),
+        level3: levels.level3 * (1 - SnapshotService.HYST),
+      };
+      cand = Math.min(prevLevel, gradeByVoltage(v, soft)) as AlarmLevel;
+    }
+    if (cand === st.level) {
+      st.cand = cand;
+      st.frames = 0;
+      return st.level;
+    }
+    if (cand !== st.cand) {
+      st.cand = cand;
+      st.frames = 1;
+      return st.level;
+    }
+    st.frames += 1;
+    if (st.frames >= SnapshotService.MIN_FRAMES) {
+      st.level = cand;
+      st.frames = 0;
+      logger.info('point_level_changed', { pointId: id, from: prevLevel, to: cand, valueV: Number(v.toFixed(2)) });
+    }
+    return st.level;
+  }
 
   async refresh(): Promise<ScreenSnapshot | null> {
     if (this.ticking) return this.snapshots.get();
@@ -50,7 +102,8 @@ export class SnapshotService {
         for (const s of l.slaves) if (s.levels) channelLevels.set(s.deviceId, s.levels);
       }
       const points: PointSnapshot[] = raw.points.map(p => {
-        const level = gradeByVoltage(p.fieldV, channelLevels.get(p.id) ?? cfg.levels);
+        // 滞回 + 连续帧确认：阈值附近来回抖不会反复刷告警（详见 stableLevel）
+        const level = this.stableLevel(p.id, p.fieldV, channelLevels.get(p.id) ?? cfg.levels);
         // 风机工况默认按静电压派生：无值/离线→停机置灰；报警→运行变红转动；正常→待机不转
         const noValue = !p.online || p.fieldV == null || !Number.isFinite(p.fieldV);
         const derived: FanStatus = noValue ? 'fault' : level > 0 ? 'run' : 'stop';
@@ -80,6 +133,11 @@ export class SnapshotService {
       // 点位详情的实时趋势与统计：仅内存缓存第三方快照，不落库、不形成第二数据源
       this.trend.append(points, ts);
       this.trend.prune(points.map(p => p.id));
+      // 等级状态机随点位增删回收，避免长时间运行时对已下线点位残留状态
+      if (this.levelState.size > points.length + 32) {
+        const keep = new Set(points.map(p => p.id));
+        for (const key of this.levelState.keys()) if (!keep.has(key)) this.levelState.delete(key);
+      }
       await this.applyAlarmLifecycle(points, ts);
       // 左列 KPI 与桌面工具 kpi.js 同口径：由本轮第三方快照点位 + 内存趋势缓存派生
       const onlinePoints = points.filter(p => p.online).length;
@@ -138,7 +196,10 @@ export class SnapshotService {
     return `实时播报：${worst.area} · ${worst.name} ${LEVEL_LABEL[worst.level]}预警（${worst.level === 3 ? '红色' : worst.level === 2 ? '橙色' : '黄色'}）`;
   }
 
-  /** 告警 0→≥1 开事件、回 0 关事件；滞回由阈值配置承担，避免抖动刷事件 */
+  /**
+   * 告警事件只看「等级穿越 0」：0→≥1 开事件、回 0 关事件。
+   * 抖动已经在 stableLevel 里被滞回 + 连续帧挡住，所以这里不会被单帧尖峰刷出记录。
+   */
   private async applyAlarmLifecycle(points: PointSnapshot[], ts: string): Promise<void> {
     for (const p of points) {
       const active = this.activeAlarms.get(p.id);
