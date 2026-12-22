@@ -76,6 +76,18 @@ if (!ready) {
   await stop(1);
 }
 
+/* 3.5 关掉种子链路的「模拟模式」
+ * 默认种子的链路 mock=true（给无设备环境留演示值），不关会让 P01..P06 演示点位混进断言。
+ * 走真实接口关：也是「链路配置」保存路径的一次端到端覆盖。 */
+const ADMIN = { Authorization: 'Bearer esd-static-admin-token-2026' };
+const cfgBody = (await (await fetch(`${BASE}/links`)).json() as any)?.data;
+const putRes = await fetch(`${BASE}/links`, {
+  method: 'PUT',
+  headers: { 'content-type': 'application/json', ...ADMIN },
+  body: JSON.stringify({ links: (cfgBody.links as any[]).map(l => ({ ...l, mock: false })), areas: cfgBody.areas }),
+});
+if (!putRes.ok) console.log(`关闭模拟模式失败 HTTP ${putRes.status}：${await putRes.text()}`);
+
 /* 4. 设备端发真实格式报文 */
 const device = mqtt.connect(`mqtt://127.0.0.1:${MQTT_PORT}`, { clientId: 'device-e2e', protocolVersion: 4 });
 await new Promise<void>((resolve, reject) => { device.once('connect', () => resolve()); device.once('error', reject); });
@@ -118,9 +130,11 @@ await sleep(5000); // 等一轮绑定刷新 + poller + SSE 广播
 /* 5. 读快照 */
 const snap = await (await fetch(`${BASE}/snapshot`)).json() as any;
 const points: any[] = snap?.data?.points ?? [];
-const byId = new Map(points.map((p: any) => [p.id, p]));
+/** 点位 id 是复合主键 `${machineId}:${sensorNumber}`，断言按后段 sensorNumber 取 */
+const key = (p: any): string => String(p.id ?? '').split(':').pop() ?? '';
+const byId = new Map(points.map((p: any) => [key(p), p]));
 const checks: Array<[string, boolean]> = [
-  [`上游模式 = mqtt`, (snap?.data?.points?.length ?? 0) === 2],
+  [`点位只有收到的 2 个（演示模式已关）`, points.length === 2],
   [`SN1 电压 = 150`, byId.get('SN000001')?.fieldV === 150],
   [`SN1 等级 = 0（正常）`, byId.get('SN000001')?.level === 0],
   [`SN1 风机 = run（真实 DO1=1）`, byId.get('SN000001')?.fanStatus === 'run'],

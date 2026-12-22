@@ -24,6 +24,15 @@ function check(name, cond, extra = '') {
   if (cond) { pass++; console.log(`  PASS  ${name}`); }
   else { fail++; console.log(`  FAIL  ${name} ${extra}`); }
 }
+/** 轮询等待某条件成立（告警滞回需要连续帧，阈值改动不会立刻体现在快照里） */
+async function waitFor(pred, timeoutMs = 30000, stepMs = 1500) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    if (await pred()) return true;
+    await new Promise(r => setTimeout(r, stepMs));
+  }
+  return false;
+}
 
 async function main() {
   console.log(`Smoke against ${BASE}`);
@@ -138,7 +147,8 @@ async function main() {
       }, token)).status === 200);
       check('控制审计非空', (await call('GET', '/fans/commands')).json?.data?.length >= 1);
 
-      // ---- 采集链路配置：整份保存 / 独立阈值 / 恢复上一版 / 唯一性 / 测试连接 ----
+      // ---- 采集链路配置：整份保存 / 独立阈值 / 唯一性 / 测试连接 ----
+      // 说明：告警判级带滞回（连续 3 帧确认），独立阈值生效要等几帧，见下方 waitFor
       const clone = (o) => JSON.parse(JSON.stringify(o));
       const baseCfg = {
         areas: [{ prefix: 'ZKFL1', name: '中科飞龙2' }],
@@ -159,13 +169,19 @@ async function main() {
       const badLv = clone(baseCfg); badLv.links[0].slaves[0].levels = { level1: 300, level2: 100, level3: 200 };
       check('独立阈值顺序错误 → 400', (await call('PUT', '/links', badLv, token)).status === 400);
 
+      // 点位 id 可能是复合主键 `${machineId}:${sensorNumber}`，先取真实 id 再当 deviceId 用
+      const ids = ((await call('GET', '/snapshot')).json?.data?.points ?? []).map(p => p.id);
+      const p01Id = ids.find(id => String(id).split(':').pop() === 'P01') ?? 'P01';
+
       const withLevels = clone(baseCfg);
-      withLevels.links[0].slaves[0] = { slave: 1, deviceId: 'P01', label: 'ZKFL1M03A', levels: { level1: 50, level2: 100, level3: 150 } };
+      withLevels.links[0].slaves[0] = { slave: 1, deviceId: p01Id, label: 'ZKFL1M03A', levels: { level1: 50, level2: 100, level3: 150 } };
       check('保存通道独立阈值', (await call('PUT', '/links', withLevels, token)).status === 200);
       const v2 = (await call('GET', '/links')).json?.data?.version;
       check('版本号递增', v2 === v1 + 1);
-      const p01 = (await call('GET', '/snapshot')).json?.data?.points?.find(p => p.id === 'P01');
-      check('独立阈值立即覆盖全局判级', p01?.level === 3, `level=${p01?.level}`);
+      // 判级带 5% 滞回 + 连续 3 帧确认：不能立刻断言，按快照轮询等它稳定
+      const p01Level = async () => (await call('GET', '/snapshot')).json?.data?.points?.find(p => p.id === p01Id)?.level;
+      const upgraded = await waitFor(async () => (await p01Level()) === 3, 45000);
+      check('独立阈值覆盖全局判级（等连续帧确认）', upgraded, `level=${await p01Level()}`);
 
       const probeLink = await call('POST', '/links/L3/test', { link: baseCfg.links[0] }, token);
       check('链路测试连接（只读探测）', probeLink.status === 200 && probeLink.json?.data?.reachable === true);
