@@ -232,7 +232,7 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
                   <div className="lk-live-link-head">
                     <span className={`lk-live-dot ${link.online > 0 ? 'on' : 'off'}`} />
                     <span className="lk-live-addr">{link.linkId}</span>
-                    <span className={`lk-live-badge ${link.online > 0 ? 'ok' : 'bad'}`}>在线 {link.online}/{link.total}</span>
+                    <span className={`lk-live-badge ${link.online > 0 ? 'ok' : 'bad'}`}>{link.online > 0 ? `在线 ${link.online}/${link.total}` : `离线 ${link.total}`}</span>
                   </div>
                   <div className="lk-live-sensors">
                     {link.sensors.map((s: LiveSensor) => (
@@ -243,9 +243,9 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
                         <span className="lk-live-kv">厂区<b>{s.lineId || '—'}</b></span>
                         <span className="lk-live-kv">从站<b>{s.addr ?? '—'}</b></span>
                         <span className="lk-live-kv">型号<b>{s.deviceType || '—'}</b></span>
-                        <span className="lk-live-kv">实时值<b>{s.valueV === null ? '—' : `${signedV(s.valueV)} V`}</b></span>
+                        <span className="lk-live-kv">{s.online ? '实时值' : '最后值'}<b>{s.valueV === null ? '—' : `${signedV(s.valueV)} V`}</b></span>
                         <span className="lk-live-kv">DO 绑定<b>{s.doChannel ? `DO${s.doChannel} · ${s.ioDevice ?? '—'}` : '未绑定'}</b></span>
-                        <span className="lk-live-age">{s.online ? '在线' : '离线'} · {agoText(s.ageMs)}</span>
+                        <span className={`lk-live-age ${s.online ? '' : 'off'}`}>{s.online ? '在线' : '离线'} · {agoText(s.ageMs)}</span>
                       </div>
                     ))}
                   </div>
@@ -256,7 +256,7 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
                   <span className="lk-live-areas-title">实时厂区</span>
                   {topology.areas.map(a => (
                     <span key={a.code} className={`lk-live-chip ${a.online > 0 ? 'ok' : 'bad'}`}>
-                      {a.code} · 在线 {a.online}/{a.total}
+                      {a.code} · {a.online > 0 ? `在线 ${a.online}/${a.total}` : `离线 ${a.total}`}
                     </span>
                   ))}
                 </div>

@@ -19,6 +19,14 @@
 .card-tag .tag-sim{flex:0 0 auto;padding:0 4px;border:1px solid rgba(var(--lv-1-rgb),.55);border-radius:2px;color:var(--lv-1);font-size:.9em;letter-spacing:0}
 .card.alert-2{border-color:rgba(255,138,43,.6)}
 .card.alert-3{border-color:rgba(255,74,85,.65);box-shadow:inset 0 0 40px rgba(150,30,45,.25)}
+/* 离线点位：虚线灰框 + 图标去彩，避免旧读数看起来还在采集 */
+.card.is-offline{border-style:dashed;border-color:rgba(150,172,196,.4);box-shadow:none;background:linear-gradient(135deg,rgba(30,44,62,.55),rgba(6,16,30,.9))}
+.card.is-offline::before,.card.is-offline::after{background:rgba(150,172,196,.55)}
+.card.is-offline .icon-col{filter:grayscale(.9) brightness(.78)}
+.card.is-offline .orbit-row .spark{display:none}
+.card.is-offline .card-tag .tag-field em{color:var(--text-dim)}
+.card-tag .tag-off{flex:0 0 auto;padding:0 5px;border:1px solid rgba(var(--off-rgb),.7);border-radius:2px;color:var(--off);font-size:.92em;letter-spacing:0;animation:blink 1.8s infinite}
+.bar-value.lv-off{color:var(--off);opacity:.9;text-shadow:none;font-weight:600}
 /* ④ 键盘焦点：clip-path 会裁掉裸 outline，改用合并式 inset 环并保留原辉光；置于所有 .card.* 之后 */
 .card:focus-visible,.card.alert-2:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--cyan),inset 0 0 34px rgba(12,70,130,.18)}
 .card.alert-3:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--cyan),inset 0 0 40px rgba(150,30,45,.25)}

@@ -1,4 +1,4 @@
-import { FAN_STATE_CLASS, FAN_VALUE_CLASS, LEVEL_CLASS, cardVoltageText } from '../../core/format.js';
+import { FAN_STATE_CLASS, FAN_VALUE_CLASS, LEVEL_CLASS, cardVoltageText, sinceText } from '../../core/format.js';
 import type { PointSnapshot } from '../../types/domain.js';
 import { FanControl } from '../fan-control/FanControl.js';
 import { FanIcon } from '../fan-control/FanIcon.js';
@@ -38,10 +38,12 @@ export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenD
   // 卡片头部把身份写清楚：序号 / 厂区 / 点位名称 / 设备编号（多台采集程序时再补机器号，见 title）
   // 注意：`area` 是厂区（lineId，如 L1），不是串口链路（链路是 IP:端口，见链路配置与详情弹窗）
   const machine = point.machineId ?? (point.id.includes(':') ? point.id.split(':')[0] : '');
+  // 离线点位保留最后一次数值，但不能让旧值继续冒充「当前值」：读数、级别、风机构况一律改成离线态
+  const offline = !point.online;
   return (
-    <div className={`card ${point.level === 3 ? 'alert-3' : point.level === 2 ? 'alert-2' : ''}`}
+    <div className={`card ${point.level === 3 ? 'alert-3' : point.level === 2 ? 'alert-2' : ''} ${offline ? 'is-offline' : ''}`}
       data-card={point.id}
-      title={`厂区 ${point.area} · 点位 ${point.name || '--'} · 设备 ${point.code}${machine ? ` · 机器 ${machine}` : ''}｜点击查看详情`}
+      title={`厂区 ${point.area} · 点位 ${point.name || '--'} · 设备 ${point.code}${machine ? ` · 机器 ${machine}` : ''}${offline ? ` · 已离线（最后上报 ${sinceText(point.updatedAt)}）` : ''}｜点击查看详情`}
       role="button" tabIndex={0}
       onClick={() => onOpenDetail(point.id)}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenDetail(point.id); } }}>
@@ -51,6 +53,7 @@ export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenD
         <span className="tag-field"><i>点位</i><em>{point.name || '--'}</em></span>
         <span className="tag-field tag-code"><i>设备</i><em>{point.code || '--'}</em></span>
         {point.simulated && <span className="tag-sim" title="当前显示的是「模拟模式」配置的演示值，不是真实采集">模拟</span>}
+        {offline && <span className="tag-off" title={`最后上报 ${sinceText(point.updatedAt)}`}>离线</span>}
       </div>
       <div className="icon-col">
         <div className="orbit-row">
@@ -62,9 +65,11 @@ export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenD
         {baseHTML}
       </div>
       <div className="info-col">
-        <div className="bar"><div className="bar-in"><span className="bar-label">当前静电压：</span><span className={`bar-value ${point.online ? LEVEL_CLASS[point.level] : ''}`}>{point.online ? cardVoltageText(point.fieldV) : '--'}<small>V</small></span></div></div>
-        <div className="bar"><div className="bar-in"><span className="bar-label">当前告警级别：</span><span className={`bar-value ${LEVEL_CLASS[point.level]}`}>{point.levelLabel}</span></div></div>
-        <div className="bar"><div className="bar-in"><span className="bar-label">当前风机状态：</span><span className={`bar-value ${FAN_VALUE_CLASS[point.fanStatus]}`}>{point.fanLabel}</span></div></div>
+        <div className="bar"><div className="bar-in"><span className="bar-label">当前静电压：</span>{offline
+          ? <span className="bar-value lv-off">--</span>
+          : <span className={`bar-value ${LEVEL_CLASS[point.level]}`}>{cardVoltageText(point.fieldV)}<small>V</small></span>}</div></div>
+        <div className="bar"><div className="bar-in"><span className="bar-label">当前告警级别：</span><span className={`bar-value ${offline ? 'lv-off' : LEVEL_CLASS[point.level]}`}>{offline ? '离线' : point.levelLabel}</span></div></div>
+        <div className="bar"><div className="bar-in"><span className="bar-label">当前风机状态：</span><span className={`bar-value ${offline ? 'lv-off' : FAN_VALUE_CLASS[point.fanStatus]}`}>{offline ? '—' : point.fanLabel}</span></div></div>
         {SHOW_FAN_CONTROL && (
           <FanControl point={point} authed={authed} onNeedLogin={onNeedLogin} onNotify={onNotify} />
         )}

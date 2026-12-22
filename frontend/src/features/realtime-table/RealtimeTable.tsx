@@ -1,5 +1,5 @@
 import type { ScreenSnapshot } from '../../types/domain.js';
-import { VALUE_COLOR, signedV, valueLevel, STATUS_TEXT } from '../../core/format.js';
+import { VALUE_COLOR, signedV, valueLevel, STATUS_TEXT, sinceText } from '../../core/format.js';
 import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
 import { useMarquee } from '../../core/useMarquee.js';
 
@@ -35,18 +35,22 @@ export function RealtimeTable({ snapshot, onOpenDetail }: Props) {
       const lv = r.level ?? valueLevel(r.valueV, cfg);
       const pid = onOpenDetail ? resolvePointId(r.pointId, r.point) : null;
       const open = pid ? () => onOpenDetail?.(pid) : undefined;
+      // 点位主键能定位到点位时才知道它是否离线：离线行不能再显示旧电压和「正常」
+      const pt = pid ? points.find(p => p.id === pid) : undefined;
+      const offline = Boolean(pt && !pt.online);
       return (
-        <tr key={`${clone ? 'c-' : ''}${r.id}`} className={pid ? 'row-link' : undefined}
-          title={pid ? `点击查看 ${r.area} · ${r.point} 点位详情` : undefined}
+        <tr key={`${clone ? 'c-' : ''}${r.id}`} className={[pid ? 'row-link' : '', offline ? 'row-off' : ''].filter(Boolean).join(' ') || undefined}
+          title={pid ? `点击查看 ${r.area} · ${r.point} 点位详情${offline ? `（已离线，最后上报 ${sinceText(pt?.updatedAt)}）` : ''}` : undefined}
           role={pid && !clone ? 'button' : undefined}
           tabIndex={pid && !clone ? 0 : undefined}
           onClick={open}
           onKeyDown={pid && !clone ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenDetail?.(pid); } } : undefined}>
-          <td>{r.area}</td><td>{r.point}{r.simulated && <span className="row-sim" title="模拟模式演示值">模拟</span>}</td>
-          <td className={`num ${VALUE_COLOR[lv]}`}>{signedV(r.valueV)}</td>
-          <td className={lv === 0 ? 'st-normal' : `st-${lv}`}>{STATUS_TEXT[lv]}</td>
-          <td className="temp">{r.temperature !== '--' && r.humidity !== '--' ? `${r.temperature} / ${r.humidity}` : '--'}</td>
-          <td>{r.time}</td>
+          <td>{r.area}</td>
+          <td>{r.point}{r.simulated && <span className="row-sim" title="模拟模式演示值">模拟</span>}{offline && <span className="row-off-tag">离线</span>}</td>
+          <td className={`num ${offline ? 'v-off' : VALUE_COLOR[lv]}`}>{offline ? '--' : signedV(r.valueV)}</td>
+          <td className={offline ? 'st-off' : lv === 0 ? 'st-normal' : `st-${lv}`}>{offline ? '离线' : STATUS_TEXT[lv]}</td>
+          <td className="temp">{offline || r.temperature === '--' || r.humidity === '--' ? '--' : `${r.temperature} / ${r.humidity}`}</td>
+          <td>{r.time}{offline && <span className="row-off-age">{sinceText(pt?.updatedAt)}</span>}</td>
         </tr>
       );
     });

@@ -69,6 +69,14 @@
 .tbl-wrap td.st-3{color:var(--lv-3)}
 .tbl-wrap td.st-off{color:var(--off)}
 .tbl-wrap td.temp{color:var(--muted);font-size:var(--fs-xs)}
+.tbl-wrap td.num.v-off{color:var(--muted)}
+/* 离线行：整行压暗 + 左侧灰条 + 名字后挂「离线」标，避免旧电压被当成实时值 */
+.tbl-wrap tbody tr.row-off td{opacity:.72}
+.tbl-wrap tbody tr.row-off{background:rgba(120,140,162,.08)}
+.tbl-wrap tbody tr.row-off td:first-child{box-shadow:inset 2px 0 0 rgba(var(--off-rgb),.7)}
+.tbl-wrap tbody tr.row-off td.st-off{opacity:1;font-weight:600}
+.tbl-wrap .row-off-tag{margin-left:6px;padding:0 3px;border:1px solid rgba(var(--off-rgb),.65);border-radius:2px;color:var(--off);font-size:var(--fs-micro);letter-spacing:0}
+.tbl-wrap .row-off-age{margin-left:6px;color:var(--off);font-size:var(--fs-micro);white-space:nowrap}
 /* 表格行「模拟」标记：与卡片同义，提示该行不是现场真实采集 */
 .tbl-wrap .row-sim{margin-left:6px;padding:0 3px;border:1px solid rgba(var(--lv-1-rgb),.5);border-radius:2px;color:var(--lv-1);font-size:var(--fs-micro);letter-spacing:0}
 /* 空态兜底：无数据时给出可读提示，替代原先整片空白；作用域收敛在 .tbl-wrap 内，不影响弹窗表格 */

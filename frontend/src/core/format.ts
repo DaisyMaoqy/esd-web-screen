@@ -23,8 +23,7 @@ export const signedV = (v: number): string => signedVoltage(v, 1);
 /** 峰值等绝对值统计：千分位、无正负号 */
 export const peakVText = (v: number): string => Math.round(Math.abs(v)).toLocaleString('en-US');
 
-export function valueLevel(v: number, cfg: LevelConfig): AlarmLevel {
-  const a = Math.abs(v);
+export function valueLevel(v: number, cfg: LevelConfig): AlarmLevel {  const a = Math.abs(v);
   if (a >= cfg.level3) return 3;
   if (a >= cfg.level2) return 2;
   if (a >= cfg.level1) return 1;
@@ -34,3 +33,18 @@ export const VALUE_COLOR: Record<AlarmLevel, string> = {
   0: 'v-blue', 1: 'v-yellow', 2: 'v-orange', 3: 'v-red',
 };
 export const STATUS_TEXT: Record<AlarmLevel, string> = { 0: '正常', 1: '一级', 2: '二级', 3: '三级' };
+
+/**
+ * 「多久以前」的短文案（离线点位的最后上报时间用）。
+ * 传 ISO 串或毫秒时间戳都可以；解析不出来就回 '—'，不让界面出现 NaN。
+ */
+export function sinceText(at: string | number | null | undefined, now = Date.now()): string {
+  if (at === null || at === undefined || at === '') return '—';
+  const t = typeof at === 'number' ? at : Date.parse(at);
+  if (!Number.isFinite(t)) return '—';
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  if (s < 60) return `${s} 秒前`;
+  if (s < 3600) return `${Math.round(s / 60)} 分钟前`;
+  if (s < 86400) return `${Math.round(s / 3600)} 小时前`;
+  return `${Math.round(s / 86400)} 天前`;
+}
