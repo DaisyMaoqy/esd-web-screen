@@ -43,6 +43,14 @@ export function Header({ snapshot, conn, authed, role, onOpenConfig, onOpenLinks
     <div className="header">
       <div className="h-left">
         <div className="clock">{clock}</div>
+        {/* 告警记录对已登录角色开放；编辑入口仅管理员可见 */}
+        {isLogin && (
+          <button className="top-btn" onClick={onOpenAlarms}>📋 告警记录</button>
+        )}
+        {isAdmin && <>
+          <button className="top-btn" onClick={onOpenLinks}>🔗 链路配置</button>
+          <button className="top-btn" onClick={onOpenConfig}>⚙ 配置</button>
+        </>}
       </div>
       <div className="title">中科飞龙（广州）静电监控系统<span /></div>
       <div className="h-right">
@@ -61,15 +69,8 @@ export function Header({ snapshot, conn, authed, role, onOpenConfig, onOpenLinks
         >
           {soundOn ? (soundReady ? '🔊 报警声' : '🔈 报警声') : '🔇 静音'}
         </button>
-        {/* 告警记录对已登录角色开放；编辑入口仅管理员可见 */}
-        {isLogin && (
-          <button className="top-btn" onClick={onOpenAlarms}>📋 告警记录</button>
-        )}
-        {isAdmin && <>
-          <button className="top-btn" onClick={onOpenLinks}>🔗 链路配置</button>
-          <button className="top-btn" onClick={onOpenConfig}>⚙ 配置</button>
-          <button className="top-btn" onClick={onOpenUsers}>👥 用户管理</button>
-        </>}
+        {/* 告警记录/链路配置/配置已移到左侧时钟旁；这里只留用户管理 */}
+        {isAdmin && <button className="top-btn" onClick={onOpenUsers}>👥 用户管理</button>}
         {role === 'viewer' && <span className="role-chip">只读用户</span>}
         {authed
           ? <button className="top-btn" onClick={onLogout}>退出登录{isAdmin ? '（管理员）' : ''}</button>
