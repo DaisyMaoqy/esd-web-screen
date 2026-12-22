@@ -29,8 +29,8 @@
 .side-foot{font-size:var(--fs-micro);color:var(--muted);text-align:center;line-height:var(--lh-loose);letter-spacing:.3px;margin-top:auto}
 .side-foot b{color:var(--cyan);font-weight:400}
 
-/* 六组卡片网格 */
-.cards{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,minmax(min-content,1fr));grid-auto-rows:minmax(min-content,1fr);align-content:start;gap:10px;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line-bright) transparent;overscroll-behavior:contain}
+/* 六组卡片网格：行高有下限（--card-min），点位变多时行不再被压扁，改由容器滚动 */
+.cards{--card-min:clamp(186px,22vh,236px);display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:minmax(var(--card-min),1fr);align-content:start;gap:10px;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line-bright) transparent;overscroll-behavior:contain}
 .cards::-webkit-scrollbar{width:5px}
 .cards::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--line-bright),var(--scroll-end));border-radius:var(--r-sm)}
 .cards::-webkit-scrollbar-track{background:transparent}
