@@ -34,10 +34,12 @@
 .cfg-row input[type=number]:focus,.cfg-group input:focus,.cfg-point-pick select:focus,.form-grid input:focus{outline:none;border-color:var(--line-bright);box-shadow:var(--glow-1)}
 .chk{cursor:pointer}
 .chk input{accent-color:var(--line-bright);margin-right:5px}
-.cfg-point-pick{display:flex;align-items:center;gap:18px;margin-bottom:12px}
-.cfg-point-pick select{width:280px}
-.cfg-point-meta{color:var(--muted);font-size:var(--fs-xs)}
+.cfg-point-pick{display:flex;align-items:center;gap:18px;margin-bottom:12px;flex-wrap:wrap}
+.cfg-point-pick select{width:280px;max-width:100%}
+.cfg-point-meta{color:var(--muted);font-size:var(--fs-xs);flex:1 1 240px;min-width:180px;line-height:1.5}
 .cfg-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1;min-height:0;overflow-y:auto}
+/* 窄窗（笔记本半屏 / 浏览器侧栏）时两栏挤成一条，改为上下排布 */
+@media (max-width:1100px){.cfg-grid{grid-template-columns:1fr}}
 .cfg-group{border:1px solid rgba(var(--line-rgb),.2);border-radius:var(--r-md);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
 .cfg-group-title{color:var(--cyan);font-size:var(--fs-sm);font-weight:600;letter-spacing:.5px;border-left:3px solid var(--line-bright);padding-left:8px}
 .cfg-group label{justify-content:space-between}
