@@ -1,5 +1,5 @@
 -- 001 幂等初始化（MySQL 8.0 方言）：第三方只需给一个空库，服务启动自动建表
--- 与 001_init.postgres.sql 表结构语义一一对应，差异：
+-- 幂等初始化：第三方 MySQL 只需给一个空库（或具备建库权限即自动建），服务启动自动建表
 --   TEXT 主键      → VARCHAR(n)（MySQL 主键必须有长度）
 --   JSONB          → JSON
 --   BOOLEAN        → TINYINT(1)（读回时 1/0 转布尔）

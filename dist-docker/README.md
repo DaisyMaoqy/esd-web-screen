@@ -82,7 +82,7 @@ docker compose up -d -e API_UPSTREAM=10.20.30.40:3000 frontend
   DATABASE_URL=mysql://USER:PASSWORD@DB_HOST:3306/esd_screen
   ```
   首次启动自动建库建表（账号需具备 CREATE 权限），只建本系统自有表：`app_user` / `refresh_token` / `command_audit` / `alarm_event` / `acq_*` / `fan_config` / `global_config`，**不动第三方业务数据**；
-- `DB_DRIVER=postgres`，并把 `DATABASE_URL` 指向第三方 PostgreSQL（语义同上，方言不同）。
+- PostgreSQL 驱动已移除：第三方确认用 MySQL 8.0，只保留 `mysql` 与 `memory` 两种驱动。
 
 ## 安全提醒
 
@@ -99,3 +99,4 @@ docker compose restart             # 重启
 docker compose down                # 停止（保留数据卷）
 docker compose down -v             # 停止并删除数据卷
 ```
+

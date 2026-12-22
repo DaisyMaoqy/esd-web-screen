@@ -31,7 +31,7 @@ Object.assign(process.env, {
 const checks: Array<[string, boolean]> = [];
 const check = (label: string, ok: boolean): void => { checks.push([label, ok]); };
 /**
- * 递归按 key 排序后比较：MySQL 的 JSON 类型会把对象键重排（与 PostgreSQL JSONB 一致），
+ * 递归按 key 排序后比较：MySQL 的 JSON 类型会把对象键重排，
  * 键序无业务含义，故不能用 JSON.stringify 直接比。
  */
 function norm(v: unknown): unknown {
@@ -77,7 +77,7 @@ check('自动建库 + 首次 init 不抛错', true);
     `SELECT table_name AS t FROM information_schema.tables WHERE table_schema=? ORDER BY table_name`, [DB_NAME],
   );
   const names = (rows as Array<{ t: string }>).map(r => r.t);
-  eq('建表清单', names, ['acq_backup', 'acq_link', 'acq_meta', 'alarm_event', 'app_user', 'area_option', 'command_audit', 'fan_config', 'global_config', 'refresh_token']);
+  eq('建表清单', names, ['acq_backup', 'acq_link', 'acq_meta', 'alarm_event', 'app_user', 'area_option', 'command_audit', 'fan_config', 'global_config', 'refresh_token', 'sensor_history']);
   const [cols] = await c.query(
     `SELECT column_name AS c, data_type AS d, datetime_precision AS p FROM information_schema.columns
      WHERE table_schema=? AND table_name='acq_link' AND column_name IN ('slaves','updated_at','mock')`, [DB_NAME],
@@ -191,7 +191,28 @@ eq('关闭后状态变 closed', closed.rows[0].status, 'closed');
 eq('关闭后写入 endTime', closed.rows[0].endTime, '2026-12-21T05:20:00.000Z');
 eq('关闭后 active 过滤为空', (await store.listAlarmEvents({ status: 'active', limit: 10, offset: 0 })).total, 0);
 
-/* 9. 刷新令牌：一次性消费（SELECT FOR UPDATE + DELETE 事务） */
+/* 9. 历史采样：写入 → 时间窗查询 → 总数/截断 → 保留期清理 */
+await store.appendHistory([
+  { pointId: 'P01', t: '2026-12-21T05:00:00.000Z', v: 210.5, level: 1, temperature: null, humidity: null },
+  { pointId: 'P01', t: '2026-12-21T05:00:05.000Z', v: 640.25, level: 2, temperature: 23.5, humidity: 41.5 },
+  { pointId: 'P01', t: '2026-12-21T05:00:10.000Z', v: -1400.75, level: 3, temperature: null, humidity: null },
+  { pointId: 'P02', t: '2026-12-21T05:00:05.000Z', v: 55, level: 0, temperature: null, humidity: null },
+]);
+const hq = await store.queryHistory('P01', '2026-12-21T04:59:00.000Z', '2026-12-21T05:01:00.000Z', 100);
+eq('历史按点位过滤 + 时间正序', hq.rows.map(r => r.v), [210.5, 640.25, -1400.75]);
+eq('历史窗口内总数', hq.total, 3);
+eq('历史毫秒时间往返', hq.rows[1].t, '2026-12-21T05:00:05.000Z');
+eq('历史温湿度往返', [hq.rows[1].temperature, hq.rows[1].humidity], [23.5, 41.5]);
+eq('历史空值保持 null', hq.rows[0].temperature, null);
+const hTrunc = await store.queryHistory('P01', '2026-12-21T04:59:00.000Z', '2026-12-21T05:01:00.000Z', 2);
+eq('超上限取最近一段', hTrunc.rows.map(r => r.v), [640.25, -1400.75]);
+eq('超上限时 total 仍是窗口总数', hTrunc.total, 3);
+const hOut = await store.queryHistory('P01', '2026-12-20T00:00:00.000Z', '2026-12-20T23:00:00.000Z', 100);
+eq('窗口外查不到', hOut.total, 0);
+eq('保留期清理删除更早的采样', await store.pruneHistory('2026-12-21T05:00:06.000Z'), 3);
+eq('清理后只剩晚于 cutoff 的', (await store.queryHistory('P01', '2026-12-21T04:00:00.000Z', '2026-12-21T06:00:00.000Z', 100)).total, 1);
+
+/* 10. 刷新令牌：一次性消费（SELECT FOR UPDATE + DELETE 事务） */
 const hash = 'a'.repeat(64);
 await store.saveRefreshToken(hash, '2030-01-01T00:00:00.000Z', 'user-1');
 eq('首次消费返回 userId', await store.takeRefreshToken(hash), 'user-1');
@@ -210,7 +231,7 @@ await store.saveRefreshToken(hash3, '2030-01-01T00:00:00.000Z', 'user-1');
 await store.deleteRefreshToken(hash3);
 eq('显式删除后不可消费', await store.takeRefreshToken(hash3), null);
 
-/* 10. 用户：增 / 查 / 列 / 改（停用+升版本号）/ 删 */
+/* 11. 用户：增 / 查 / 列 / 改（停用+升版本号）/ 删 */
 const user = {
   id: 'u-1', username: 'alice', passwordHash: 'salt$hash', role: 'admin' as const,
   enabled: true, ver: 1, createdAt: '2026-12-20T01:02:03.004Z', lastLoginAt: null,
@@ -229,7 +250,7 @@ eq('不存在的用户名返回 null', await store.getUserByUsername('bob'), nul
 await store.deleteUser('u-1');
 eq('删除后查不到', await store.getUserById('u-1'), null);
 
-/* 11. 唯一约束：同名用户应被数据库拒绝 */
+/* 12. 唯一约束：同名用户应被数据库拒绝 */
 let dupRejected = false;
 await store.insertUser({ ...user, id: 'u-2' });
 try {
@@ -239,7 +260,7 @@ check('同名用户被唯一约束拒绝（ER_DUP_ENTRY）', dupRejected);
 
 await store.close();
 
-/* 12. 收尾：删掉测试库，避免污染 */
+/* 13. 收尾：删掉测试库，避免污染 */
 {
   const c = await createConnection(SERVER);
   await c.query(`DROP DATABASE IF EXISTS \`${DB_NAME}\``);
@@ -251,3 +272,4 @@ const failed = checks.filter(([, ok]) => !ok);
 for (const [label, ok] of checks) console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`);
 console.log(`\n${checks.length - failed.length} PASS / ${failed.length} FAIL  (${checks.length} 项)`);
 if (failed.length) process.exit(1);
+

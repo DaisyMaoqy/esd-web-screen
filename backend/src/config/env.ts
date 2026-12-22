@@ -101,7 +101,7 @@ const schema = z.object({
   /** 对应的回执 msgType（设备发布到数据主题） */
   MQTT_CMD_WRITE_ACK_MSGTYPE: z.string().default('analogIoWriteRet'),
 
-  DB_DRIVER: z.enum(['postgres', 'mysql', 'memory']).default('memory'),
+  DB_DRIVER: z.enum(['mysql', 'memory']).default('memory'),
   /** 连接串：mysql://user:pass@host:3306/db（驱动选 mysql 时必须是 mysql:// 前缀） */
   DATABASE_URL: z.string().optional(),
   DB_SSL: z.enum(['true', 'false']).default('false'),
@@ -132,14 +132,11 @@ const schema = z.object({
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['MQTT_URL'], message: 'MQTT_URL 必须以 mqtt:// 或 mqtts:// 开头，不能带 http:// 前缀' });
     }
   }
-  if (v.DB_DRIVER === 'postgres' && !v.DATABASE_URL) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['DATABASE_URL'], message: 'postgres 驱动必须配置 DATABASE_URL' });
-  }
   if (v.DB_DRIVER === 'mysql') {
     if (!v.DATABASE_URL) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['DATABASE_URL'], message: 'mysql 驱动必须配置 DATABASE_URL（如 mysql://user:pass@10.0.0.5:3306/esd_screen）' });
     } else if (!v.DATABASE_URL.startsWith('mysql://')) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['DATABASE_URL'], message: 'DB_DRIVER=mysql 时 DATABASE_URL 必须以 mysql:// 开头，不能填 postgresql:// 串' });
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['DATABASE_URL'], message: 'DB_DRIVER=mysql 时 DATABASE_URL 必须以 mysql:// 开头' });
     }
   }
   if (v.NODE_ENV === 'production' && v.CORS_ORIGIN.includes('*')) {

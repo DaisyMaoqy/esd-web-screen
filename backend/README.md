@@ -9,7 +9,7 @@ Node 22 + TypeScript + Express 的 REST/SSE 服务：聚合第三方数据源（
 - Node.js **22**（镜像基于 `node:22-alpine`；`package.json` 的 `engines` 已声明）
 - 可写的 `DATA_DIR`（默认 `./data`）
 - 若要接第三方 MQTT：能访问 Broker 的 1883（或 TLS 端口）
-- 若要接 MySQL 8.0 / PostgreSQL：可用的库与建表权限
+- 若要接 MySQL 8.0：可用的库与建表权限
 
 ## 2. 构建与启动
 
@@ -44,7 +44,7 @@ docker build -t esd-web-screen-backend:1.0.0 .
 | `AUTH_MODE` | `static`（默认，固定账密 admin/admin123、viewer/viewer123，不签发 JWT、不读写用户表）／`jwt`（账号入库、签发 JWT） |
 | `STATIC_ADMIN_TOKEN`、`STATIC_VIEWER_TOKEN` | static 模式的 Bearer 令牌，≥16 位且两者不同；生产建议换掉默认值 |
 | `ADMIN_PASSWORD`、`VIEWER_PASSWORD`、`JWT_ACCESS_SECRET` | **仅 `AUTH_MODE=jwt` 必填**，必须换成自己的随机值；static 模式留空 |
-| `DB_DRIVER` | `memory`（JSON 落 `DATA_DIR`，默认）／`mysql`（第三方 MySQL 8.0）／`postgres`；连接串前缀必须与驱动匹配 |
+| `DB_DRIVER` | `memory`（JSON 落 `DATA_DIR`，默认）／`mysql`（第三方 MySQL 8.0，正式形态） |
 
 ## 4. 数据目录说明
 
@@ -64,13 +64,12 @@ DATA_DIR/
 | --- | --- |
 | `memory`（默认） | 元数据落 `DATA_DIR/esd-store.json`，单实例足够 |
 | `mysql` | 用 `mysql2` 连接 `DATABASE_URL=mysql://user:pass@host:3306/db`，首次启动自动建库（库不存在时）+ 执行 `src/db/migrations/*.mysql.sql` 建表；账号需具备 CREATE 权限 |
-| `postgres` | 用 `pg` 连接 `DATABASE_URL`，首次启动自动执行 `src/db/migrations/*.postgres.sql` 建表 |
 
-MySQL 侧几个约定（与 PostgreSQL 实现语义一致，方言不同）：
+MySQL 侧几个约定：
 
 - 时间列统一 `DATETIME(3)`，连接按 **UTC** 读写，SQL 里取「现在」用 `UTC_TIMESTAMP(3)`，不受服务器时区影响；
-- 布尔列是 `TINYINT(1)`（读回 1/0 转布尔）；JSON 列是 `JSON`，驱动会解析成对象（**键序会被 MySQL 重排，与 PostgreSQL 的 JSONB 一致，不要依赖键序**）；
-- 刷新令牌的「取用即删」（PG 的 `DELETE ... RETURNING`）改为事务内 `SELECT ... FOR UPDATE` + `DELETE`；
+- 布尔列是 `TINYINT(1)`（读回 1/0 转布尔）；JSON 列是 `JSON`，驱动会解析成对象（**键序会被 MySQL 重排，不要依赖键序**）；
+- 刷新令牌的「取用即删」用事务内 `SELECT ... FOR UPDATE` + `DELETE` 实现；
 - 迁移用 `CREATE TABLE IF NOT EXISTS` + 索引内联建表（MySQL 不支持 `CREATE INDEX IF NOT EXISTS`），可重复执行。
 
 ## 5.5 鉴权模式
@@ -94,7 +93,7 @@ curl http://127.0.0.1:3000/api/v1/health   # {"code":0,"message":"ok",...}
 curl http://127.0.0.1:3000/api/v1/ready    # data.upstream 应为 mock/http/mqtt，ready=true
 ```
 
-`/api/v1/ready` 里还能看到 `driver`（MemoryStore / MysqlStore / PostgresStore）与最近一次取数时间，排查数据源问题先看它。
+`/api/v1/ready` 里还能看到 `driver`（MemoryStore / MysqlStore）与最近一次取数时间，排查数据源问题先看它。
 
 ## 7. 自检脚本（可选，需要 devDependencies）
 
@@ -131,3 +130,4 @@ MYSQL_TEST_URL="mysql://root@127.0.0.1:13306/esd_screen_test" npm run test:mysql
 3. **`DATA_DIR` 不可写**：memory 驱动会退到系统临时目录（重启即丢），mqtt 模式干脆起不来。生产务必给可写路径。
 4. **大屏能打开但页面空白/接口 401**：多数是前端 Nginx 的反代目标没指到本服务，或 `CORS_ORIGIN` 与前端域名不一致。
 5. **历史回放只有最近一段**：mqtt 模式的历史是进程内环形缓冲（`MQTT_HISTORY_MAX`），重启清空；长期历史需第三方落库后另行接入。
+

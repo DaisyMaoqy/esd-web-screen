@@ -14,7 +14,7 @@ import type {
 /**
  * MySQL 8.0 驱动（第三方确认用 MySQL 存本系统自有元数据：用户 / 令牌 / 审计 / 告警 / 链路 / 风机配置）。
  *
- * 方言要点（与 postgres.ts 的差异）：
+ * 方言要点：
  * - 占位符 `?`（不是 `$n`）；`ON CONFLICT ... DO UPDATE` → `ON DUPLICATE KEY UPDATE`
  * - `DELETE ... RETURNING` 不支持 → 事务内 `SELECT ... FOR UPDATE` + `DELETE`
  * - 时间统一 `DATETIME(3)`：写入传 Date 对象、连接 timezone 固定 +00:00；
@@ -48,7 +48,7 @@ interface DbParts {
 function parseUrl(raw: string): DbParts {
   const u = new URL(raw);
   if (u.protocol !== 'mysql:') {
-    throw new Error(`DATABASE_URL 必须以 mysql:// 开头（当前 ${u.protocol}//），驱动选 mysql 时不能填 postgres 串`);
+    throw new Error(`DATABASE_URL 必须以 mysql:// 开头（当前 ${u.protocol}//），不能填其它驱动的连接串`);
   }
   return {
     host: u.hostname || '127.0.0.1',

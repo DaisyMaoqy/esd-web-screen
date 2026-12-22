@@ -11,7 +11,7 @@
 | 前端 | Vite + React 18 + TypeScript | 类型安全、按模块拆分；原型 CSS 变量/面板/卡片/表格平移为 `styles/` 多文件 |
 | 后端 | Node 22 + Express + TypeScript，`routes → service → repository` | REST 规范清晰；控制器不写业务、服务层不依赖 HTTP 对象 |
 | 数据源 | 第三方接口是唯一数据源（`upstream/` 适配器），本地内存快照 + SSE 广播 | 图一实施图中现场设备已由第三方汇聚，本系统不重复采集、不双写 |
-| 数据库 | 第三方托管的库里只存**本系统自有元数据**：用户/角色、刷新令牌、控制审计、告警事件；`DB_DRIVER=mysql|postgres|memory` | 采样时序与**工艺参数**都由第三方负责，避免双写与双主源 |
+| 数据库 | 第三方托管的库里只存**本系统自有元数据**：用户/角色、刷新令牌、控制审计、告警事件；`DB_DRIVER=mysql|memory` | 采样时序与**工艺参数**都由第三方负责，避免双写与双主源 |
 | API | REST `/api/v1/*` + SSE `/api/v1/stream` | 读写语义清晰；大屏单向推送用 SSE 最轻，自带断线重连 |
 | 认证 | JWT access(15min，前端内存) + refresh(服务端存储、httpOnly Cookie，轮换)；`viewer`/`admin` 角色 | 大屏只读匿名，写操作与用户管理仅 admin；服务端每次回查库中用户状态 |
 | 交付 | Nginx 静态+反代容器 + Node API 容器，`docker compose up -d --build` | 第三方无需 Node 环境，只需域名指向 8080 端口 |
@@ -75,7 +75,7 @@ esd-web-screen/
    ├─ config/env.ts            # zod 集中校验，启动快速失败
    ├─ errors/ · middleware/    # 类型化错误、全局处理、requestId、鉴权、边界校验、限流
    ├─ shared/                  # logger(JSON) / response(统一信封) / types / context(依赖注入)
-   ├─ db/                      # store 接口 + mysql / postgres / memory 实现 + 幂等迁移 SQL(001/002/003，各含 .mysql/.postgres 方言)
+   ├─ db/                      # store 接口 + mysql / memory 实现 + 幂等迁移 SQL(001~004，MySQL 方言)
    ├─ upstream/                # 第三方接口适配器（http / mock）+ 字段归一化 + ParamGateway + relayFrame + poller
    ├─ realtime/                # EventBus(SSE) / SnapshotStore 内存快照 / TrendBuffer 趋势缓存 / SnapshotService 业务编排
    ├─ modules/                 # auth / users / points / fans / links / config / events / stream / health
@@ -207,3 +207,4 @@ curl http://127.0.0.1:8080/api/v1/ready
 2. 提交前后端类型检查与构建、冒烟测试：`cd backend && npm run build && SMOKE_PASSWORD=... npm run smoke`、`cd frontend && npx tsc --noEmit && npm run build`。
 3. 当月验收前由 `dev` 拉出 / 更新 `release/YYYY-MM`，只补缺陷修复；验收通过合并回 `main`。
 4. 推送：`git push origin dev`、`git push origin release/YYYY-MM`；`main` 只在合并后推送。
+

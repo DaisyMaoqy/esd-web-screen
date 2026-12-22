@@ -1,4 +1,4 @@
--- 002 采集链路配置（MySQL 8.0 方言，字段与 002_acq_links.postgres.sql 一致）
+-- 002 采集链路配置（MySQL 8.0 方言）
 -- 幂等可重复执行；整份保存使用事务，覆盖前把上一版写入 acq_backup
 
 CREATE TABLE IF NOT EXISTS acq_link (
