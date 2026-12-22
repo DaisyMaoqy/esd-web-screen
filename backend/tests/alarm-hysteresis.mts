@@ -40,6 +40,8 @@ const levels = { level1: 200, level2: 600, level3: 1300 };
 let voltage = 100;
 const params = defaultUpstreamParams();
 params.global.levels = levels;
+// 本自检只验证滞回逻辑：默认种子配置里的「模拟模式」链路会自己生成点位与告警，先全部关掉
+params.links.forEach(l => { l.mock = false; });
 
 const fakeUpstream = {
   name: 'fake',
@@ -81,7 +83,6 @@ const frames = async (v: number, n: number): Promise<number> => {
   return level;
 };
 const activeAlarms = async (): Promise<{ open: number; closed: number }> => {
-  // offset 必须传：MemoryStore 用 slice(offset, offset+limit)，缺省会得到 NaN → 空数组
   const { rows } = await store.listAlarmEvents({ offset: 0, limit: 100 } as never);
   return {
     open: rows.filter(r => r.status === 'active').length,
