@@ -52,6 +52,14 @@ export interface Overview {
   pending: number;
   refreshSeconds: number;
   networkStatus: string;
+  /** 设备实际采集速度（ms，来自 SensorData 到达间隔实测；协议无该字段，只能按报文节奏推导） */
+  dataIntervalMs?: number | null;
+  /** 多采集程序时最慢那路（与 dataIntervalMs 相同表示全场同速） */
+  dataIntervalMaxMs?: number | null;
+  /** 接入的采集程序（上位机）数量，>1 时界面显示台数与区间 */
+  cadenceSources?: number;
+  /** 大屏推送周期（ms，自适应于采集速度；前端按它合并渲染） */
+  pushIntervalMs?: number;
 }
 
 export interface LevelConfig { level1: number; level2: number; level3: number }
@@ -176,8 +184,10 @@ export interface AlarmEvent {
 
 /** 网关实时配置/上报中的一个传感器（点位） */
 export interface LiveSensor {
-  /** sensorNumber，如 W03Z-GZ */
+  /** 点位唯一键：`machineId:sensorNumber`（多采集程序接入时避免重名互相覆盖） */
   id: string;
+  /** 设备原始 sensorNumber，如 W03Z-GZ（界面显示用） */
+  sensorNumber?: string;
   /** 显示名，如 1 */
   name: string;
   /** 串口从站地址（SensorData.addr / sensorConfigRet.addr） */

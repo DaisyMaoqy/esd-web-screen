@@ -134,6 +134,8 @@ await sleep(500);
 
 /* ---------- 5. 断言 ---------- */
 const snap = await client.fetchSnapshot();
+// 点位键已升级为 machineId:sensorNumber，测试里统一用 K() 拼
+const K = (sn: string, mid = 'machine-001') => `${mid}:${sn}`;
 const byId = new Map(snap.points.map(p => [p.id, p]));
 const expect: Array<[string, boolean, string]> = [];
 const eq = (name: string, actual: unknown, wanted: unknown) =>
@@ -141,15 +143,15 @@ const eq = (name: string, actual: unknown, wanted: unknown) =>
 
 eq('点位数', snap.points.length, 6);
 eq('fanStatusAuthoritative', snap.fanStatusAuthoritative, true);
-eq('SN1 电压(elec)', byId.get('SN000001')?.fieldV, 350);
-eq('SN1 温湿度', [byId.get('SN000001')?.temperature, byId.get('SN000001')?.humidity], [25.6, 42.8]);
-eq('SN1 分区(lineId)', byId.get('SN000001')?.area, 'LINE-01');
-eq('SN1 风机(DO1=1)', byId.get('SN000001')?.fanStatus, 'run');
-eq('SN2 风机(电压报警但DO2=0)', byId.get('SN000002')?.fanStatus, 'stop');
-eq('SN5 风机(电压低但DO3=1)', byId.get('SN000005')?.fanStatus, 'run');
-eq('SN6 风机(绑定DO4=0)', byId.get('SN000006')?.fanStatus, 'stop');
-eq('SN099 风机(IO设备未连接)', byId.get('SN000099')?.fanStatus, 'fault');
-eq('SN3 在线(已收到离线状态)', byId.get('SN000003')?.online, false);
+eq('SN1 电压(elec)', byId.get(K('SN000001'))?.fieldV, 350);
+eq('SN1 温湿度', [byId.get(K('SN000001'))?.temperature, byId.get(K('SN000001'))?.humidity], [25.6, 42.8]);
+eq('SN1 分区(lineId)', byId.get(K('SN000001'))?.area, 'LINE-01');
+eq('SN1 风机(DO1=1)', byId.get(K('SN000001'))?.fanStatus, 'run');
+eq('SN2 风机(电压报警但DO2=0)', byId.get(K('SN000002'))?.fanStatus, 'stop');
+eq('SN5 风机(电压低但DO3=1)', byId.get(K('SN000005'))?.fanStatus, 'run');
+eq('SN6 风机(绑定DO4=0)', byId.get(K('SN000006'))?.fanStatus, 'stop');
+eq('SN099 风机(IO设备未连接)', byId.get(K('SN000099'))?.fanStatus, 'fault');
+eq('SN3 在线(已收到离线状态)', byId.get(K('SN000003'))?.online, false);
 eq('离线事件条数', snap.offlineEvents.length, 1);
 eq('离线事件状态名', snap.offlineEvents[0]?.status, 'ComDisconnect');
 eq('实时表格每点位一条', snap.readings.length, 6);
@@ -157,7 +159,7 @@ eq('实时表格无重复点位', new Set(snap.readings.map(r => r.point)).size,
 eq('网络状态', snap.overview?.networkStatus, '监测网络运行正常');
 
 const hist = await client.fetchHistory({
-  pointId: 'SN000001',
+  pointId: K('SN000001'),
   from: new Date(Date.now() - 60_000).toISOString(),
   to: new Date(Date.now() + 60_000).toISOString(),
   limit: 100,
@@ -167,7 +169,17 @@ eq('SN1 历史采样条数', hist.length, 1);
 const relayProbe = await client.testRelay({ enabled: true, host: '192.168.1.10', port: 5000, slaveId: 1, doChannel: 1, reverseDirection: false });
 eq('链路探测可达', relayProbe.reachable, true);
 
-const blocked = await client.sendCommand('SN000001', 'run', { enabled: true, host: '192.168.1.10', port: 5000, slaveId: 1, doChannel: 1, reverseDirection: false });
+/* ---------- 5b. 多采集程序：同编号共存 ---------- */
+// 第二台上位机用完全相同的 sensorNumber=SN000001 上报，两台必须各自成点，不能互相覆盖
+device.publish(DATA_TOPIC, JSON.stringify(sensorData('SN000001', 880, { machineId: 'machine-002' })));
+await sleep(400);
+const snap2 = await client.fetchSnapshot();
+const byId2 = new Map(snap2.points.map(p => [p.id, p]));
+eq('多机合计点位数', snap2.points.length, 7);
+eq('机1 SN1 值未被覆盖', byId2.get(K('SN000001'))?.fieldV, 350);
+eq('机2 同编号独立成点', byId2.get(K('SN000001', 'machine-002'))?.fieldV, 880);
+
+const blocked = await client.sendCommand(K('SN000001'), 'run', { enabled: true, host: '192.168.1.10', port: 5000, slaveId: 1, doChannel: 1, reverseDirection: false });
 eq('风机控制(网关未回执)被拒绝', blocked.accepted, false);
 eq('风机控制(网关未回执)提示超时', blocked.message.includes('未收到 analogIoWriteRet'), true);
 

@@ -37,6 +37,22 @@ export interface UpstreamDiagnostics {
   ioDevices: Array<{ ip: string; port: number; connected: boolean; ageMs: number | null; do: boolean[] }>;
   /** DO ↔ 传感器绑定通道数 */
   bindingChannels: number;
+  /**
+   * 设备实际采集速度（由 SensorData 到达间隔中位数实测）。
+   * 第三方协议没有「读取速度」字段，只能按报文节奏推导；上位机改读取速度后这里自动跟着变。
+   */
+  sample?: {
+    intervalMs: number | null;
+    hz: number | null;
+    samples: number;
+    updatedAt: string | null;
+    /** 最快那一路传感器（决定大屏推送节奏） */
+    minIntervalMs: number | null;
+    /** 最慢那一路（多采集程序时界面显示区间） */
+    maxIntervalMs: number | null;
+    /** 按采集程序（machineId）聚合：每台一个采集速度 */
+    machines: Array<{ machineId: string; sensors: number; intervalMs: number | null }>;
+  };
 }
 
 export interface ParamsWriteResult {
@@ -62,6 +78,8 @@ export interface UpstreamClient {
   close?(): Promise<void>;
   /** 可选：现场联调诊断摘要（仅 mqtt 实现，挂在 /ready 的 upstreamDetail） */
   diagnostics?(): UpstreamDiagnostics;
+  /** 可选：推模式下「收到新传感器报文」回调注册（仅 mqtt 实现；Poller 据此合并推送） */
+  onData?(cb: () => void): () => void;
   /** 可选：实时拓扑（实时链路 / 厂区 / 继电器 IO 状态，仅 mqtt 实现，挂在快照的 topology） */
   liveTopology?(): LiveTopology;
 }

@@ -19,6 +19,14 @@ export interface Overview {
   onlineRate: number; normalRate: number;
   level1: number; level2: number; level3: number; peakV: number;
   pending: number; refreshSeconds: number; networkStatus: string;
+  /** 设备实际采集速度（ms，后端按 SensorData 到达节奏实测；无数据时为 null） */
+  dataIntervalMs?: number | null;
+  /** 多采集程序时最慢那一路（与 dataIntervalMs 相同表示全场同速） */
+  dataIntervalMaxMs?: number | null;
+  /** 接入的采集程序（上位机）数量 */
+  cadenceSources?: number;
+  /** 大屏推送周期（ms，后端按采集速度自适应下发） */
+  pushIntervalMs?: number;
 }
 export interface LevelConfig { level1: number; level2: number; level3: number }
 export interface BuzzerConfig { enabled: boolean; lv1: boolean; lv2: boolean; lv3: boolean }
@@ -66,6 +74,8 @@ export interface FanConfigInput {
 /* ============ 实时拓扑（仅 MQTT 直连模式提供，来自网关实时报文，只读） ============ */
 export interface LiveSensor {
   id: string; name: string; addr: number | null; lineId: string;
+  /** 设备原始编号（id 为 machineId:sensorNumber，显示时优先用这个） */
+  sensorNumber?: string;
   deviceType: string; ip: string; port: number | null;
   configured: boolean; online: boolean; valueV: number | null;
   ageMs: number | null; doChannel: number | null; ioDevice: string | null;

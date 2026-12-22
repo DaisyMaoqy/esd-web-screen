@@ -238,7 +238,7 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
                       <div className={`lk-live-sensor ${s.online ? '' : 'off'}`} key={s.id}>
                         <span className={`lk-live-dot ${s.online ? 'on' : 'off'}`} />
                         <span className="lk-live-name">{s.name}</span>
-                        <span className="lk-live-id">{s.id}</span>
+                        <span className="lk-live-id">{s.sensorNumber ?? s.id}</span>
                         <span className="lk-live-kv">厂区<b>{s.lineId || '—'}</b></span>
                         <span className="lk-live-kv">从站<b>{s.addr ?? '—'}</b></span>
                         <span className="lk-live-kv">型号<b>{s.deviceType || '—'}</b></span>

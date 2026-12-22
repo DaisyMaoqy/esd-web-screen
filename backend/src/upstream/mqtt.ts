@@ -93,6 +93,10 @@ interface SensorMeta {
   /** 传感器所在串口服务器 IP/端口（sensorConfigRet.ip / port） */
   ip: string;
   port: number | null;
+  /** 设备原始 sensorNumber（点位键是 `${machineId}:${sensorNumber}`，与 DO 绑定对齐时要用原始值） */
+  rawNumber?: string;
+  /** 所属采集程序（报文 machineId） */
+  machineId?: string;
 }
 
 export class MqttUpstreamClient implements UpstreamClient {
@@ -207,6 +211,95 @@ export class MqttUpstreamClient implements UpstreamClient {
     this.client.publish(env.MQTT_TOPIC_COMMAND, JSON.stringify(body), { qos: env.MQTT_QOS as 0 | 1 | 2 });
   }
 
+  /**
+   * SensorData 到达间隔实测（每个传感器保留最近 60 个间隔），用于大屏显示「设备采集速度」。
+   * 上位机「读取速度」一改，报文节奏随之变化，这里的中位数立刻跟着变，
+   * 不需要第三方再开一个读配置的接口（协议里也确无该字段）。
+   *
+   * 多采集程序场景：测量粒度必须落在传感器上 —— 若按主题统计，一台程序 8 路 × 100ms
+   * 会算出 12.5ms 的「报文密度」，那不是采集速度。因此先按 sensorNumber 测，再按
+   * 报文里的 machineId 聚合成「每台采集程序一个值」。
+   */
+  private readonly sampleDeltas = new Map<string, number[]>();
+  private readonly lastSampleAt = new Map<string, number>();
+  private readonly machineOf = new Map<string, string>();
+  private readonly dataListeners = new Set<() => void>();
+
+  /** 订阅「收到新传感器报文」：供 Poller 做合并推送（窗口由 CadenceController 决定） */
+  onData(cb: () => void): () => void {
+    this.dataListeners.add(cb);
+    return () => { this.dataListeners.delete(cb); };
+  }
+
+  private emitData(): void {
+    for (const cb of this.dataListeners) {
+      try { cb(); } catch { /* 监听器异常不能影响数据入库 */ }
+    }
+  }
+
+  /**
+   * 采集速度实测：每传感器取间隔中位数，再按采集程序聚合。
+   * intervalMs 为全场中位数，minIntervalMs 决定大屏推送节奏（跟最快的源走）。
+   */
+  sampleStats(): {
+    intervalMs: number | null;
+    hz: number | null;
+    samples: number;
+    updatedAt: string | null;
+    minIntervalMs: number | null;
+    maxIntervalMs: number | null;
+    machines: Array<{ machineId: string; sensors: number; intervalMs: number | null }>;
+  } {
+    const median = (arr: number[]): number | null => {
+      if (!arr.length) return null;
+      const s = [...arr].sort((a, b) => a - b);
+      return Math.round(s[Math.floor(s.length / 2)]);
+    };
+    const perSensor = new Map<string, number>();
+    let samples = 0;
+    for (const [id, arr] of this.sampleDeltas) {
+      samples += arr.length;
+      const m = median(arr);
+      if (m !== null) perSensor.set(id, m);
+    }
+    const values = [...perSensor.values()];
+    const overall = median(values);
+    const machines = new Map<string, number[]>();
+    for (const [id, ms] of perSensor) {
+      const key = this.machineOf.get(id) ?? 'unknown';
+      const list = machines.get(key) ?? [];
+      list.push(ms);
+      machines.set(key, list);
+    }
+    const lastAt = Math.max(0, ...this.lastSampleAt.values());
+    return {
+      intervalMs: overall,
+      hz: overall ? Math.round((1000 / overall) * 10) / 10 : null,
+      samples,
+      updatedAt: lastAt ? new Date(lastAt).toISOString() : null,
+      minIntervalMs: values.length ? Math.min(...values) : null,
+      maxIntervalMs: values.length ? Math.max(...values) : null,
+      machines: [...machines.entries()].map(([machineId, l]) => ({
+        machineId,
+        sensors: l.length,
+        intervalMs: median(l),
+      })),
+    };
+  }
+
+  private noteSampleArrival(sensorNumber: string, now: number): void {
+    const prev = this.lastSampleAt.get(sensorNumber) ?? 0;
+    this.lastSampleAt.set(sensorNumber, now);
+    if (!prev) return;
+    const delta = now - prev;
+    // 忽略异常间隔（时钟回跳 / 断线重连后的第一条），避免污染中位数
+    if (delta < 1 || delta > 600_000) return;
+    const arr = this.sampleDeltas.get(sensorNumber) ?? [];
+    arr.push(delta);
+    if (arr.length > 60) arr.splice(0, arr.length - 60);
+    this.sampleDeltas.set(sensorNumber, arr);
+  }
+
   private countMessage(type: string): void {
     this.messageCounts.set(type, (this.messageCounts.get(type) ?? 0) + 1);
     this.lastMessageAt = Date.now();
@@ -242,15 +335,28 @@ export class MqttUpstreamClient implements UpstreamClient {
     }
   }
 
+  /**
+   * 点位唯一键：多台采集程序可能用重复的 sensorNumber（比如两台都叫 "1"），
+   * 只按 sensorNumber 做 Map 键会互相覆盖，所以统一用 `${machineId}:${sensorNumber}`。
+   * 界面显示仍用原始编号（PointSnapshot.code / name），不影响观感。
+   */
+  private pointKeyOf(m: AnyObj, rawSensorNumber: string): string {
+    const mid = str(m.machineId) || env.MQTT_MACHINE_ID || 'unknown';
+    return `${mid}:${rawSensorNumber}`;
+  }
+
   private ingestSensorData(m: AnyObj): void {
-    const sensorNumber = str(m.sensorNumber, '');
-    if (!sensorNumber) return;
+    const raw = str(m.sensorNumber, '');
+    if (!raw) return;
+    const id = this.pointKeyOf(m, raw);
     const now = Date.now();
-    const meta = this.meta.get(sensorNumber);
-    const name = str(m.name) || meta?.name || sensorNumber;
+    this.machineOf.set(id, id.slice(0, id.length - raw.length - 1));
+    this.noteSampleArrival(id, now);
+    const meta = this.meta.get(id);
+    const name = str(m.name) || meta?.name || raw;
     const lineId = str(m.lineId) || meta?.lineId || '';
     const unitId = str(m.unitId) || meta?.unitId || '';
-    this.meta.set(sensorNumber, {
+    this.meta.set(id, {
       name,
       lineId,
       unitId,
@@ -259,19 +365,21 @@ export class MqttUpstreamClient implements UpstreamClient {
       deviceType: str(m.deviceType) || meta?.deviceType || '',
       ip: str(m.ip) || meta?.ip || '',
       port: numOrNull(m.port) ?? meta?.port ?? null,
+      rawNumber: raw,
+      machineId: id.slice(0, id.length - raw.length - 1),
     });
 
     const rawV = num(m[env.MQTT_VOLTAGE_FIELD], NaN);
     const fieldV = Number.isFinite(rawV) ? rawV * env.MQTT_VOLTAGE_SCALE : Number.NaN;
     const statCode = m.stat === undefined || m.stat === null ? null : num(m.stat, -1);
-    const statInfo = this.statState.get(sensorNumber);
+    const statInfo = this.statState.get(id);
     const online =
       (statCode === null || !OFFLINE_CODES.has(statCode)) &&
       !(statInfo && OFFLINE_CODES.has(statInfo.code));
 
     const point: PointSnapshot = {
-      id: sensorNumber,
-      code: `SENSOR · ${sensorNumber}`,
+      id,
+      code: `SENSOR · ${raw}`,
       area: lineId || unitId || '其他',
       name,
       fieldV: Number.isFinite(fieldV) ? fieldV : 0,
@@ -284,13 +392,13 @@ export class MqttUpstreamClient implements UpstreamClient {
       humidity: numOrNull(m.humi),
       updatedAt: isoOf(m.datetime),
     };
-    this.latest.set(sensorNumber, point);
-    this.lastSeen.set(sensorNumber, now);
+    this.latest.set(id, point);
+    this.lastSeen.set(id, now);
 
     // 实时点位表：同一传感器每帧都覆盖为最新一条（只显示一行），delete+set 让它排到 Map 末尾（最新）
-    this.readings.delete(sensorNumber);
-    this.readings.set(sensorNumber, {
-      id: `${sensorNumber}-${now}-${++this.seq}`,
+    this.readings.delete(id);
+    this.readings.set(id, {
+      id: `${id}-${now}-${++this.seq}`,
       area: point.area,
       point: name,
       valueV: point.fieldV,
@@ -304,7 +412,7 @@ export class MqttUpstreamClient implements UpstreamClient {
 
     // 历史回放：第三方不存历史，这里自攒环形缓冲（重启即清）
     if (Number.isFinite(fieldV) && online) {
-      const arr = this.history.get(sensorNumber) ?? [];
+      const arr = this.history.get(id) ?? [];
       arr.push({
         t: point.updatedAt,
         v: point.fieldV,
@@ -313,37 +421,40 @@ export class MqttUpstreamClient implements UpstreamClient {
         humidity: point.humidity,
       });
       if (arr.length > env.MQTT_HISTORY_MAX) arr.splice(0, arr.length - env.MQTT_HISTORY_MAX);
-      this.history.set(sensorNumber, arr);
+      this.history.set(id, arr);
     }
+    // 通知 Poller：有新数据，按当前推送窗口合并后刷新一轮
+    this.emitData();
   }
 
   private ingestSensorStat(m: AnyObj): void {
-    const sensorNumber = str(m.sensorNumber, '');
-    if (!sensorNumber) return;
+    const raw = str(m.sensorNumber, '');
+    if (!raw) return;
+    const id = this.pointKeyOf(m, raw);
     const code = num(m.state, -1);
     const name = str(m.stateName, '');
     const offline = OFFLINE_CODES.has(code) || OFFLINE_NAMES.has(name);
-    this.statState.set(sensorNumber, { code, name, at: Date.now() });
+    this.statState.set(id, { code, name, at: Date.now() });
     if (!offline) return;
 
-    const cur = this.latest.get(sensorNumber);
-    if (cur) this.latest.set(sensorNumber, { ...cur, online: false });
+    const cur = this.latest.get(id);
+    if (cur) this.latest.set(id, { ...cur, online: false });
 
-    const pointName = cur?.name ?? this.meta.get(sensorNumber)?.name ?? sensorNumber;
-    const area = cur?.area ?? this.meta.get(sensorNumber)?.lineId ?? '其他';
+    const pointName = cur?.name ?? this.meta.get(id)?.name ?? raw;
+    const area = cur?.area ?? this.meta.get(id)?.lineId ?? '其他';
     const time = hhmmss(new Date());
     // 同一点位短时间重复上报不重复入表
     const dup = this.offlineEvents.find(e => e.point === pointName && e.status === (name || '离线') && e.time === time);
     if (dup) return;
     this.offlineEvents.unshift({
-      id: `O-${sensorNumber}-${Date.now()}`,
+      id: `O-${id}-${Date.now()}`,
       area,
       point: pointName,
       status: name || '离线',
       time,
     });
     if (this.offlineEvents.length > 12) this.offlineEvents.length = 12;
-    logger.warn('mqtt_sensor_offline', { sensorNumber, state: code, stateName: name, error: str(m.error) });
+    logger.warn('mqtt_sensor_offline', { sensorNumber: raw, machineId: id.slice(0, id.length - raw.length - 1), state: code, stateName: name, error: str(m.error) });
   }
 
   private ingestIoState(m: AnyObj): void {
@@ -398,19 +509,24 @@ export class MqttUpstreamClient implements UpstreamClient {
     const sensors = obj(obj(m.data).sensors ?? m.sensors);
     for (const [key, v] of Object.entries(sensors)) {
       const s = obj(v);
-      const sensorNumber = str(s.serialNumber) || key;
-      if (!sensorNumber) continue;
-      this.meta.set(sensorNumber, {
-        name: str(s.name) || this.meta.get(sensorNumber)?.name || sensorNumber,
-        lineId: str(s.lineId) || this.meta.get(sensorNumber)?.lineId || '',
-        unitId: str(s.unitId) || this.meta.get(sensorNumber)?.unitId || '',
-        subUnitId: str(s.subUnitId) || this.meta.get(sensorNumber)?.subUnitId || '',
-        addr: numOrNull(s.addr) ?? this.meta.get(sensorNumber)?.addr ?? null,
-        deviceType: str(s.deviceType) || this.meta.get(sensorNumber)?.deviceType || '',
-        ip: str(s.ip) || this.meta.get(sensorNumber)?.ip || '',
-        port: numOrNull(s.port) ?? this.meta.get(sensorNumber)?.port ?? null,
+      const raw = str(s.serialNumber) || key;
+      if (!raw) continue;
+      const id = this.pointKeyOf(m, raw);
+      const mid = id.slice(0, id.length - raw.length - 1);
+      const prev = this.meta.get(id);
+      this.meta.set(id, {
+        name: str(s.name) || prev?.name || raw,
+        lineId: str(s.lineId) || prev?.lineId || '',
+        unitId: str(s.unitId) || prev?.unitId || '',
+        subUnitId: str(s.subUnitId) || prev?.subUnitId || '',
+        addr: numOrNull(s.addr) ?? prev?.addr ?? null,
+        deviceType: str(s.deviceType) || prev?.deviceType || '',
+        ip: str(s.ip) || prev?.ip || '',
+        port: numOrNull(s.port) ?? prev?.port ?? null,
+        rawNumber: raw,
+        machineId: mid,
       });
-      this.configuredSensors.add(sensorNumber);
+      this.configuredSensors.add(id);
     }
     logger.info('mqtt_sensor_config_ready', { count: Object.keys(sensors).length });
   }
@@ -418,10 +534,12 @@ export class MqttUpstreamClient implements UpstreamClient {
   /* ===================== 风机真实状态 ===================== */
 
   /** 由 AnalogIoState + 绑定关系推出真实工况；映射缺失/帧过期返回 undefined（由调用方回落派生） */
-  private fanStatusFromDo(sensorNumber: string): FanStatus | undefined {
+  private fanStatusFromDo(pointId: string): FanStatus | undefined {
+    // 绑定关系里的 sensorNumber 是设备原始编号，点位键带 machineId 前缀，这里要回退到原始编号比对
+    const raw = this.meta.get(pointId)?.rawNumber ?? pointId;
     let target: { key: string; channel: number } | null = null;
     for (const [key, map] of this.bindings) {
-      for (const [channel, b] of map) if (b.sensorNumber === sensorNumber) { target = { key, channel }; break; }
+      for (const [channel, b] of map) if (b.sensorNumber === raw) { target = { key, channel }; break; }
       if (target) break;
     }
     if (!target) return undefined;
@@ -455,7 +573,15 @@ export class MqttUpstreamClient implements UpstreamClient {
         file: this.paramsFile, version: raw.version,
         levels: raw.global.levels, links: raw.links.length, fans: raw.fans.length,
       });
-      return structuredClone(raw);
+      const copy = structuredClone(raw);
+      if (this.migratePointKeys(copy)) {
+        this.persistParams(copy);
+        logger.info('mqtt_params_pointkey_migrated', {
+          file: this.paramsFile,
+          hint: '点位键已从 sensorNumber 迁移为 machineId:sensorNumber（多采集程序可共存）',
+        });
+      }
+      return copy;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       logger.error('mqtt_params_load_failed', { file: this.paramsFile, message: msg, hint: '已回落默认种子，修改配置后会自动覆盖该文件' });
@@ -464,6 +590,33 @@ export class MqttUpstreamClient implements UpstreamClient {
   }
 
   /** 原子写：先写 .tmp 再 rename，避免断电/并发下留下半截 JSON 把下次启动带崩 */
+  /**
+   * 兼容历史参数文件：点位键由 sensorNumber 升级为 machineId:sensorNumber。
+   * 老文件里的 fans[].pointId 与 links[].slaves[].deviceId 都没有 machineId 前缀，
+   * 按当前 MQTT_MACHINE_ID 补前缀（多台采集程序接入时，新文件会自己带前缀，不会重复补）。
+   * 返回是否改动过（改动过就写回文件）。
+   */
+  private migratePointKeys(p: UpstreamParams): boolean {
+    const mid = env.MQTT_MACHINE_ID || 'unknown';
+    const needPrefix = (k: string): boolean => Boolean(k) && !k.includes(':');
+    let changed = false;
+    for (const f of p.fans ?? []) {
+      if (needPrefix(f.pointId)) {
+        f.pointId = `${mid}:${f.pointId}`;
+        changed = true;
+      }
+    }
+    for (const l of p.links ?? []) {
+      for (const s of l.slaves ?? []) {
+        if (needPrefix(s.deviceId)) {
+          s.deviceId = `${mid}:${s.deviceId}`;
+          changed = true;
+        }
+      }
+    }
+    return changed;
+  }
+
   private persistParams(p: UpstreamParams): void {
     try {
       mkdirSync(dirname(this.paramsFile), { recursive: true });
@@ -525,6 +678,11 @@ export class MqttUpstreamClient implements UpstreamClient {
 
   async saveParams(p: UpstreamParams): Promise<ParamsWriteResult> {
     this.params = structuredClone(p);
+    // 配置页里手填的通道 ID / 风机点位若没带 machineId 前缀，落盘前统一补齐，
+    // 否则阈值绑定、风机控制会找不到点位（多采集程序接入后前缀是必需的）
+    if (this.migratePointKeys(this.params)) {
+      logger.info('mqtt_params_pointkey_normalized', { file: this.paramsFile, machineId: env.MQTT_MACHINE_ID });
+    }
     this.persistParams(this.params);
     logger.info('mqtt_params_saved', {
       file: this.paramsFile, version: p.version, links: p.links.length, fans: p.fans.length,
@@ -645,6 +803,8 @@ export class MqttUpstreamClient implements UpstreamClient {
       sensors: { total: this.latest.size, online, offline: this.latest.size - online },
       ioDevices,
       bindingChannels: [...this.bindings.values()].reduce((n, m) => n + m.size, 0),
+      // 设备实际采集速度（由 SensorData 到达节奏实测，不是本地轮询间隔）
+      sample: this.sampleStats(),
     };
   }
 
@@ -672,9 +832,11 @@ export class MqttUpstreamClient implements UpstreamClient {
       const fresh = ageMs !== null && ageMs <= env.MQTT_ONLINE_TIMEOUT_MS;
       const stat = this.statState.get(id);
       const statOk = !stat || (!OFFLINE_CODES.has(stat.code) && !OFFLINE_NAMES.has(stat.name));
-      const bind = bindingBySensor.get(id) ?? null;
+      // 绑定关系用设备原始编号；点位键带 machineId 前缀，所以回退到 rawNumber 比对
+      const bind = bindingBySensor.get(meta?.rawNumber ?? id) ?? null;
       sensors.push({
         id,
+        sensorNumber: meta?.rawNumber ?? id,
         name: p?.name ?? meta?.name ?? id,
         addr: meta?.addr ?? null,
         lineId: meta?.lineId ?? p?.area ?? '',
