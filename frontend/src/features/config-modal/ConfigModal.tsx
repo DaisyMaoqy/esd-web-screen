@@ -3,7 +3,7 @@ import { api, friendlyError } from '../../api/client.js';
 import type { FanConfig, FanConfigInput, GlobalConfig, RelayTestResult, ScreenSnapshot } from '../../types/domain.js';
 import { ParamStateHint } from './ParamStateHint.js';
 import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
-import { sinceText } from '../../core/format.js';
+import { durationText } from '../../core/format.js';
 import { alarmSound, type SoundLevel } from '../alarm-sound/alarmSound.js';
 
 interface Props {
@@ -24,7 +24,8 @@ const clockText = (iso: string): string => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleTimeString('zh-CN', { hour12: false });
 };
-const agoLabel = (ms: number | null): string => ms === null ? '从未上报' : sinceText(ms);
+/** liveIo.ageMs 同样是「距今多长」的时长，走 durationText */
+const agoLabel = (ms: number | null): string => ms === null ? '从未上报' : durationText(ms);
 /** 默认模拟模式：只记录不驱动，避免误动作真实设备 */
 const DEFAULT_FAN: FanConfigInput = {
   enabled: true, autoMode: false, startThresholdV: 500, stopThresholdV: 200,

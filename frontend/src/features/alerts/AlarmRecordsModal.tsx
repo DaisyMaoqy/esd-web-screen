@@ -29,7 +29,7 @@ const whenText = (iso: string | null, spanMs: number): string => {
   const d = new Date(ms);
   return spanMs > 86_400_000 ? `${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${hms(ms)}` : hms(ms);
 };
-const durationText = (ms: number): string => {
+const alarmDurationText = (ms: number): string => {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s} 秒`;
   const m = Math.floor(s / 60);
@@ -192,7 +192,7 @@ export function AlarmRecordsModal({ open, onClose, snapshot }: Props) {
                       <td className="al-mono">{r.pointId}</td>
                       <td><span className={`bar-value ${LV_CLASS[r.level]}`}>{LV_LABEL[r.level] ?? '—'}</span></td>
                       <td className="num">{fmtV(r.peakV)}</td>
-                      <td>{durationText(dur)}</td>
+                      <td>{alarmDurationText(dur)}</td>
                       <td><span className={r.status === 'active' ? 'al-state on' : 'al-state'}>{r.status === 'active' ? '未恢复' : '已恢复'}</span></td>
                       <td>{whenText(r.endTime, spanMs)}</td>
                     </tr>

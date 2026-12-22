@@ -3,7 +3,7 @@ import { api, friendlyError } from '../../api/client.js';
 import type {
   AcqChannel, AcqConfigDoc, AcqLink, AreaOption, LevelConfig, LiveSensor, LiveTopology, RelayTestResult, ScreenSnapshot,
 } from '../../types/domain.js';
-import { signedV, sinceText } from '../../core/format.js';
+import { signedV, sinceText, durationText } from '../../core/format.js';
 import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
 import { ParamStateHint } from '../config-modal/ParamStateHint.js';
 
@@ -21,7 +21,8 @@ const clock = (iso: string): string => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleTimeString('zh-CN', { hour12: false });
 };
-const agoText = (ms: number | null): string => ms === null ? '从未上报' : sinceText(ms);
+/** 从站的 ageMs 是「距今多长」的时长，不是时间戳，必须走 durationText */
+const agoText = (ms: number | null): string => ms === null ? '从未上报' : durationText(ms);
 
 const DEFAULT_LEVELS: LevelConfig = { level1: 200, level2: 600, level3: 1300 };
 

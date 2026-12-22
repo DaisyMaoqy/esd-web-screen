@@ -34,17 +34,31 @@ export const VALUE_COLOR: Record<AlarmLevel, string> = {
 };
 export const STATUS_TEXT: Record<AlarmLevel, string> = { 0: '正常', 1: '一级', 2: '二级', 3: '三级' };
 
+/** 秒数 → 「多久以前」文案，按长短自动换单位（刚刚 / 秒 / 分钟 / 小时 / 天） */
+const agoWord = (s: number): string => {
+  if (s < 1) return '刚刚';
+  if (s < 60) return `${s} 秒前`;
+  if (s < 3600) return `${Math.round(s / 60)} 分钟前`;
+  if (s < 86400) return `${Math.round(s / 3600)} 小时前`;
+  return `${Math.round(s / 86400)} 天前`;
+};
+
 /**
- * 「多久以前」的短文案（离线点位的最后上报时间用）。
+ * 「多久以前」的短文案（离线点位的最后上报时间用）：**入参是时间戳**。
  * 传 ISO 串或毫秒时间戳都可以；解析不出来就回 '—'，不让界面出现 NaN。
  */
 export function sinceText(at: string | number | null | undefined, now = Date.now()): string {
   if (at === null || at === undefined || at === '') return '—';
   const t = typeof at === 'number' ? at : Date.parse(at);
   if (!Number.isFinite(t)) return '—';
-  const s = Math.max(0, Math.round((now - t) / 1000));
-  if (s < 60) return `${s} 秒前`;
-  if (s < 3600) return `${Math.round(s / 60)} 分钟前`;
-  if (s < 86400) return `${Math.round(s / 3600)} 小时前`;
-  return `${Math.round(s / 86400)} 天前`;
+  return agoWord(Math.max(0, Math.round((now - t) / 1000)));
+}
+
+/**
+ * 「多久以前」的短文案（最后更新距今时长用）：**入参是时长毫秒**，不是时间戳。
+ * 与 sinceText 严格区分——把时长当时间戳算会跑出「20809 天前」这种 1970 年的结果。
+ */
+export function durationText(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return '—';
+  return agoWord(Math.max(0, Math.round(ms / 1000)));
 }
