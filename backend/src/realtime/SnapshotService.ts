@@ -1,6 +1,6 @@
 import type { UpstreamClient } from '../upstream/UpstreamClient.js';
 import type { ParamGateway } from '../upstream/ParamGateway.js';
-import type { Store } from '../db/store.js';
+import type { Store, HistorySample } from '../db/store.js';
 import type { EventBus } from './EventBus.js';
 import type { SnapshotStore } from './SnapshotStore.js';
 import type { TrendBuffer } from './TrendBuffer.js';
@@ -273,6 +273,8 @@ export class SnapshotService {
           });
         }
       }
+      // 历史采样落库（跨重启 / 跨天可查）：按 HISTORY_PERSIST_INTERVAL_MS 降采样，一个点位一行
+      void this.persistHistory(points, ts);
       // 等级状态机随点位增删回收，避免长时间运行时对已下线点位残留状态
       if (this.levelState.size > points.length + 32) {
         const keep = new Set(points.map(p => p.id));
@@ -381,8 +383,52 @@ export class SnapshotService {
     }
   }
 
-  /** 控制成功后立即乐观更新并广播，下一次轮询以第三方数据校正 */
-  applyFanStatus(pointId: string, fanStatus: 'run' | 'stop'): void {
+  /** 每个点位上次落库时间（降采样用：采集 2Hz，但不需要 2Hz 存库） */
+  private readonly lastPersistAt = new Map<string, number>();
+  /** 上次清理保留期数据的时间 */
+  private lastPruneAt = 0;
+
+  /**
+   * 历史采样落库：把本轮每个点位的当前值按 `HISTORY_PERSIST_INTERVAL_MS` 降采样写一条。
+   * 目的只有一个——让「历史回放」在服务重启后、跨天查询时仍然有数据（第三方 MQTT 不存历史）。
+   * 写库失败不影响大屏推送，只记一条 warn。
+   */
+  private async persistHistory(points: PointSnapshot[], ts: string): Promise<void> {
+    const interval = env.HISTORY_PERSIST_INTERVAL_MS;
+    if (!interval) return;
+    const now = Date.parse(ts);
+    if (!Number.isFinite(now)) return;
+    const rows: HistorySample[] = [];
+    for (const p of points) {
+      if (!Number.isFinite(p.fieldV)) continue;
+      const last = this.lastPersistAt.get(p.id) ?? 0;
+      if (now - last < interval) continue;
+      this.lastPersistAt.set(p.id, now);
+      rows.push({
+        pointId: p.id, t: ts, v: p.fieldV, level: p.level,
+        temperature: p.temperature ?? null, humidity: p.humidity ?? null,
+      });
+    }
+    // 点位被删/停用后回收降采样状态，避免无限增长
+    if (this.lastPersistAt.size > points.length + 32) {
+      const keep = new Set(points.map(p => p.id));
+      for (const key of this.lastPersistAt.keys()) if (!keep.has(key)) this.lastPersistAt.delete(key);
+    }
+    try {
+      if (rows.length) await this.store.appendHistory(rows);
+      // 保留期清理：启动后第一次 + 每小时一次
+      if (now - this.lastPruneAt > 3_600_000) {
+        this.lastPruneAt = now;
+        const before = new Date(now - env.HISTORY_RETENTION_DAYS * 86_400_000).toISOString();
+        const removed = await this.store.pruneHistory(before);
+        if (removed) logger.info('history_pruned', { removed, before, retentionDays: env.HISTORY_RETENTION_DAYS });
+      }
+    } catch (err) {
+      logger.warn('history_persist_failed', { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  /** 控制成功后立即乐观更新并广播，下一次轮询以第三方数据校正 */  applyFanStatus(pointId: string, fanStatus: 'run' | 'stop'): void {
     const s = this.snapshots.get();
     if (!s) return;
     const points = s.points.map(p => p.id === pointId

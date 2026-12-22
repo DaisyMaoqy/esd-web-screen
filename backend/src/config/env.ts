@@ -74,6 +74,13 @@ const schema = z.object({
   MQTT_RECONNECT_MS: z.coerce.number().int().min(1000).default(5000),
   /** 每点位历史环形缓冲容量（点）；第三方不存历史，重启即清 */
   MQTT_HISTORY_MAX: z.coerce.number().int().min(60).max(100_000).default(5000),
+  /**
+   * 历史采样落库间隔（ms）。MQTT 第三方不存历史，本系统按这个间隔把每个点位的当前值写一条到库，
+   * 供「历史回放」跨重启 / 跨天查询；采集 2Hz 但没必要 2Hz 存库（一天会到百万行）。设 0 关闭落库。
+   */
+  HISTORY_PERSIST_INTERVAL_MS: z.coerce.number().int().min(0).max(3_600_000).default(5000),
+  /** 历史采样保留天数：每次启动 + 每小时清一次更早的数据 */
+  HISTORY_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
   /** DO 绑定关系刷新周期（ms）：设备会改绑定，定期重问 analogIoBindingsGet */
   MQTT_BINDINGS_REFRESH_MS: z.coerce.number().int().min(1000).default(60000),
   /** 电压取值字段：elec=处理后值（默认）/ elecO=原始值 / field=电场值 */

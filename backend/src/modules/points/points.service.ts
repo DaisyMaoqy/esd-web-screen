@@ -2,7 +2,7 @@ import type { AppContext } from '../../shared/context.js';
 import { notFound, upstreamError } from '../../errors/AppError.js';
 import { env } from '../../config/env.js';
 import { gradeByVoltage } from '../../realtime/SnapshotService.js';
-import type { HistoryQuery } from '../../upstream/UpstreamClient.js';
+import type { HistoryQuery, UpstreamClient } from '../../upstream/UpstreamClient.js';
 import type {
   LevelConfig, Overview, PointDetail, PointHistory, PointSnapshot, Reading,
   OfflineEvent, ScreenSnapshot,
@@ -52,26 +52,42 @@ export class PointsService {
     };
   }
 
-  /** 历史回放：唯一数据源是第三方历史接口，本系统只做转发、字段归一与按当前阈值判级 */
+  /**
+   * 历史回放：优先查落库的采样（重启后、跨天都能查）；
+   * 库里这段窗口没有数据时（未开启落库 / 库刚建 / 该点位是新加的），
+   * 回退到适配器的进程内环形缓冲，保证「刚刚发生的」一定能看到。
+   */
   async history(id: string, q: Omit<HistoryQuery, 'pointId'>): Promise<PointHistory> {
     await this.getPoint(id);
-    let rows;
-    try {
-      rows = await this.ctx.upstream.fetchHistory({ pointId: id, ...q });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      throw upstreamError(`第三方历史数据接口不可用：${msg}`);
-    }
     const levels = await this.levelsFor(id);
+    let rows: Awaited<ReturnType<UpstreamClient['fetchHistory']>> = [];
+    let total = 0;
+    let source: PointHistory['source'] = this.ctx.upstream.name === 'mock' ? 'mock' : 'upstream';
+    if (env.HISTORY_PERSIST_INTERVAL_MS > 0) {
+      const page = await this.ctx.store.queryHistory(id, q.from, q.to, q.limit);
+      rows = page.rows;
+      total = page.total;
+    }
+    if (!rows.length) {
+      try {
+        const buffered = await this.ctx.upstream.fetchHistory({ pointId: id, ...q });
+        rows = buffered;
+        total = buffered.length;
+        if (this.ctx.upstream.name === 'mock') source = 'mock';
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw upstreamError(`第三方历史数据接口不可用：${msg}`);
+      }
+    }
     const graded = rows.map(r => ({ ...r, level: gradeByVoltage(r.v, levels) }));
     return {
       pointId: id,
       rows: graded,
-      total: graded.length,
-      truncated: graded.length >= q.limit,
+      total,
+      truncated: total > graded.length,
       from: q.from,
       to: q.to,
-      source: this.ctx.upstream.name === 'mock' ? 'mock' : 'upstream',
+      source,
     };
   }
 }

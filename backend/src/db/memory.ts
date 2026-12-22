@@ -3,9 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { env } from '../config/env.js';
 import { logger } from '../shared/logger.js';
-import type { AlarmPage, AlarmQuery, Store } from './store.js';
+import type { AlarmPage, AlarmQuery, HistoryPage, HistorySample, Store } from './store.js';
 import { DEFAULT_GLOBAL_CONFIG, defaultAcqConfig } from './store.js';
-import type { AcqConfigDoc, AcqConfigInput, AlarmEvent, AppUser, CommandAudit, FanConfig, GlobalConfig } from '../shared/types.js';
+import type {
+  AcqConfigDoc, AcqConfigInput, AlarmEvent, AppUser, CommandAudit, FanConfig, GlobalConfig, HistoryRow,
+} from '../shared/types.js';
+
+/** 内存驱动的历史采样上限（每点位）：开发用，够查几小时到一天 */
+const MEMORY_HISTORY_MAX_PER_POINT = 20_000;
 
 interface MemoryData {
   /** 以下 4 项为历史兼容占位：工艺参数已改由第三方接口提供，服务层不再读写 */
@@ -17,18 +22,22 @@ interface MemoryData {
   alarmEvents: AlarmEvent[];
   refreshTokens: Record<string, { userId: string; expiresAt: string }>;
   appUsers: Record<string, AppUser>;
+  /** 历史采样：pointId → 按时间正序的读数，落同一个 JSON 文件，重启后仍可查 */
+  history: Record<string, HistoryRow[]>;
 }
 
 const empty = (): MemoryData => ({
   globalConfig: structuredClone(DEFAULT_GLOBAL_CONFIG),
   acqConfig: defaultAcqConfig(), acqBackup: null,
-  fanConfigs: {}, audits: [], alarmEvents: [], refreshTokens: {}, appUsers: {},
+  fanConfigs: {}, audits: [], alarmEvents: [], refreshTokens: {}, appUsers: {}, history: {},
 });
 
 /** 本地开发 / 无第三方库时的降级仓储；数据落 Docker volume 内 JSON，原子写入 */
 export class MemoryStore implements Store {
   private data: MemoryData = empty();
   private file = '';
+  /** 历史采样高频写入 → 合并落盘，避免每条都写整个 JSON */
+  private flushTimer: NodeJS.Timeout | null = null;
 
   async init(): Promise<void> {
     let dir = env.DATA_DIR;
@@ -37,6 +46,8 @@ export class MemoryStore implements Store {
     this.file = join(dir, 'esd-store.json');
     try {
       this.data = { ...empty(), ...(JSON.parse(await readFile(this.file, 'utf8')) as MemoryData) };
+      // 老版本数据文件里没有 history 字段
+      if (!this.data.history || typeof this.data.history !== 'object') this.data.history = {};
     } catch { await this.flush(); }
     logger.info('store_ready', { driver: 'memory', file: this.file });
   }
@@ -113,8 +124,63 @@ export class MemoryStore implements Store {
     return { total: rows.length, facets, rows: rows.slice(q.offset, q.offset + q.limit) };
   }
 
-  async saveRefreshToken(hash: string, expiresAt: string, userId: string): Promise<void> {
-    this.data.refreshTokens[hash] = { userId, expiresAt }; await this.flush();
+  /* ---------------- 历史采样（落库） ---------------- */
+
+  async appendHistory(rows: HistorySample[]): Promise<void> {
+    if (!rows.length) return;
+    let touched = false;
+    for (const r of rows) {
+      const arr = this.data.history[r.pointId] ?? (this.data.history[r.pointId] = []);
+      arr.push({ t: r.t, v: r.v, level: r.level, temperature: r.temperature, humidity: r.humidity });
+      if (arr.length > MEMORY_HISTORY_MAX_PER_POINT) {
+        arr.splice(0, arr.length - MEMORY_HISTORY_MAX_PER_POINT);
+      }
+      touched = true;
+    }
+    // 采样是高频写入，内存驱动没必要每条都落盘（体积会迅速膨胀）
+    if (touched && !this.flushTimer) {
+      this.flushTimer = setTimeout(() => {
+        this.flushTimer = null;
+        void this.flush();
+      }, 5000);
+      this.flushTimer.unref?.();
+    }
+  }
+
+  async queryHistory(pointId: string, from: string, to: string, limit: number): Promise<HistoryPage> {
+    const arr = this.data.history[pointId] ?? [];
+    const f = Date.parse(from);
+    const t = Date.parse(to);
+    const hit = arr.filter(r => {
+      const ms = Date.parse(r.t);
+      if (!Number.isFinite(ms)) return false;
+      if (Number.isFinite(f) && ms < f) return false;
+      if (Number.isFinite(t) && ms > t) return false;
+      return true;
+    });
+    // 超上限时保留最近的一段（与页面上「共 N 条」+ 截断提示的口径一致）
+    const rows = hit.length > limit ? hit.slice(hit.length - limit) : hit;
+    return { total: hit.length, rows: rows.map(r => ({ ...r })) };
+  }
+
+  async pruneHistory(before: string): Promise<number> {
+    const cut = Date.parse(before);
+    if (!Number.isFinite(cut)) return 0;
+    let removed = 0;
+    for (const [pointId, arr] of Object.entries(this.data.history)) {
+      const keep = arr.filter(r => {
+        const ms = Date.parse(r.t);
+        return !Number.isFinite(ms) || ms >= cut;
+      });
+      removed += arr.length - keep.length;
+      if (keep.length) this.data.history[pointId] = keep;
+      else delete this.data.history[pointId];
+    }
+    if (removed) await this.flush();
+    return removed;
+  }
+
+  async saveRefreshToken(hash: string, expiresAt: string, userId: string): Promise<void> {    this.data.refreshTokens[hash] = { userId, expiresAt }; await this.flush();
   }
   async takeRefreshToken(hash: string): Promise<string | null> {
     const t = this.data.refreshTokens[hash];

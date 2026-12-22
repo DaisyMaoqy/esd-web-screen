@@ -1,6 +1,6 @@
 import type {
   AcqConfigDoc, AcqConfigInput, AcqLink, AlarmEvent, AppUser, CommandAudit, FanConfig,
-  GlobalConfig, UpstreamParams,
+  GlobalConfig, HistoryRow, UpstreamParams,
 } from '../shared/types.js';
 
 export interface AlarmQuery {
@@ -24,9 +24,19 @@ export interface AlarmPage {
   facets: { 1: number; 2: number; 3: number };
 }
 
+/** 历史采样（落库口径）：点位主键 + 一条读数，供「历史回放」跨重启/跨天查询 */
+export interface HistorySample extends HistoryRow {
+  pointId: string;
+}
+
+/** 历史查询结果：分页行 + 窗口内总条数（用于「共 N 条」与截断提示） */
+export interface HistoryPage {
+  rows: HistoryRow[];
+  total: number;
+}
+
 /** 仓储层契约：服务层只依赖此接口，数据库实现可替换（依赖注入） */
-export interface Store {
-  init(): Promise<void>;
+export interface Store {  init(): Promise<void>;
   ping(): Promise<void>;
 
   getGlobalConfig(): Promise<GlobalConfig>;
@@ -47,6 +57,16 @@ export interface Store {
   insertAlarmEvent(e: AlarmEvent): Promise<void>;
   closeAlarmEvents(pointId: string, endTime: string): Promise<void>;
   listAlarmEvents(q: AlarmQuery): Promise<AlarmPage>;
+
+  /**
+   * 历史采样落库：MQTT 第三方不保存历史，本系统自己攒一份，
+   * 这样「历史回放」在服务重启后、以及跨天查询时仍然有数据。
+   */
+  appendHistory(rows: HistorySample[]): Promise<void>;
+  /** 按点位 + 时间窗查历史，rows 按时间正序；total 为窗口内总数（不受 limit 影响） */
+  queryHistory(pointId: string, from: string, to: string, limit: number): Promise<HistoryPage>;
+  /** 清理早于 before 的采样（保留期由 HISTORY_RETENTION_DAYS 决定），返回删除条数 */
+  pruneHistory(before: string): Promise<number>;
 
   saveRefreshToken(hash: string, expiresAt: string, userId: string): Promise<void>;
   /** 原子消费：存在则返回 userId 并删除（轮换），不存在返回 null */

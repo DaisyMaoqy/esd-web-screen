@@ -4,11 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { env } from '../config/env.js';
 import { logger } from '../shared/logger.js';
-import type { AlarmPage, AlarmQuery, Store } from './store.js';
+import type { AlarmPage, AlarmQuery, HistoryPage, HistorySample, Store } from './store.js';
 import { DEFAULT_GLOBAL_CONFIG } from './store.js';
 import type {
-  AcqChannel, AcqConfigDoc, AcqConfigInput, AcqLink, AlarmEvent, AppUser, AreaOption,
-  BuzzerConfig, CommandAudit, FanConfig, GlobalConfig, LevelConfig,
+  AcqChannel, AcqConfigDoc, AcqConfigInput, AcqLink, AlarmEvent, AlarmLevel, AppUser, AreaOption,
+  BuzzerConfig, CommandAudit, FanConfig, GlobalConfig, HistoryRow, LevelConfig,
 } from '../shared/types.js';
 
 /**
@@ -24,7 +24,7 @@ import type {
  */
 
 // 迁移 SQL 与源码一起交付；tsc 不复制 .sql，故运行时从两个候选路径读取
-const MIGRATION_FILES = ['001_init.mysql.sql', '002_acq_links.mysql.sql', '003_users.mysql.sql'];
+const MIGRATION_FILES = ['001_init.mysql.sql', '002_acq_links.mysql.sql', '003_users.mysql.sql', '004_history.mysql.sql'];
 const MIGRATION_DIRS = [
   join(dirname(fileURLToPath(import.meta.url)), 'migrations'),
   join(process.cwd(), 'src/db/migrations'),
@@ -391,6 +391,52 @@ export class MysqlStore implements Store {
         status: String(r.status) as AlarmEvent['status'],
       })),
     };
+  }
+
+  /* ---------------- 历史采样 ---------------- */
+
+  async appendHistory(rows: HistorySample[]): Promise<void> {
+    if (!rows.length) return;
+    // 一条多行 INSERT：每帧最多十来个点位，批量写比逐条快得多
+    const values = rows.map(() => '(?,?,?,?,?,?)').join(',');
+    const params: unknown[] = [];
+    for (const r of rows) {
+      params.push(r.pointId, dt(r.t), r.v, r.level, r.temperature, r.humidity);
+    }
+    await this.exec(`INSERT INTO sensor_history (point_id,ts,v,level,temperature,humidity) VALUES ${values}`, params);
+  }
+
+  private toHistoryRow(r: Row): HistoryRow {
+    return {
+      t: iso(r.ts) ?? new Date().toISOString(),
+      v: num(r.v),
+      level: num(r.level) as AlarmLevel,
+      temperature: r.temperature == null ? null : num(r.temperature),
+      humidity: r.humidity == null ? null : num(r.humidity),
+    };
+  }
+
+  async queryHistory(pointId: string, from: string, to: string, limit: number): Promise<HistoryPage> {
+    const where = 'WHERE point_id=? AND ts>=? AND ts<=?';
+    const p = [pointId, dt(from), dt(to)];
+    const [c] = await this.q<Row>(`SELECT CAST(COUNT(*) AS SIGNED) AS n FROM sensor_history ${where}`, p);
+    const total = num(c?.n ?? 0);
+    // 超上限时取最近的一段（与页面「共 N 条」+ 截断提示口径一致）
+    const take = Math.max(1, int(limit, 1000));
+    const rows = await this.q<Row>(
+      `SELECT ts,v,level,temperature,humidity FROM sensor_history ${where} ORDER BY ts DESC LIMIT ${take}`,
+      p,
+    );
+    return { total, rows: rows.map(r => this.toHistoryRow(r)).reverse() };
+  }
+
+  async pruneHistory(before: string): Promise<number> {
+    const [r] = await this.q<Row>(
+      'SELECT CAST(COUNT(*) AS SIGNED) AS n FROM sensor_history WHERE ts<?', [dt(before)],
+    );
+    const n = num(r?.n ?? 0);
+    if (n > 0) await this.exec('DELETE FROM sensor_history WHERE ts<?', [dt(before)]);
+    return n;
   }
 
   /* ---------------- 刷新令牌 ---------------- */

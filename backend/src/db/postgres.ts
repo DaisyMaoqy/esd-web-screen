@@ -4,14 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { env } from '../config/env.js';
 import { logger } from '../shared/logger.js';
-import type { AlarmPage, AlarmQuery, Store } from './store.js';
+import type { AlarmPage, AlarmQuery, HistoryPage, HistorySample, Store } from './store.js';
 import type {
-  AcqChannel, AcqConfigDoc, AcqConfigInput, AcqLink, AlarmEvent, AppUser, AreaOption,
-  BuzzerConfig, CommandAudit, FanConfig, GlobalConfig, LevelConfig,
+  AcqChannel, AcqConfigDoc, AcqConfigInput, AcqLink, AlarmEvent, AlarmLevel, AppUser, AreaOption,
+  BuzzerConfig, CommandAudit, FanConfig, GlobalConfig, HistoryRow, LevelConfig,
 } from '../shared/types.js';
 
 // 迁移 SQL 与源码一起交付；tsc 不复制 .sql，故运行时从两个候选路径读取
-const MIGRATION_FILES = ['001_init.postgres.sql', '002_acq_links.postgres.sql', '003_users.postgres.sql'];
+const MIGRATION_FILES = ['001_init.postgres.sql', '002_acq_links.postgres.sql', '003_users.postgres.sql', '004_history.postgres.sql'];
 const MIGRATION_DIRS = [
   join(dirname(fileURLToPath(import.meta.url)), 'migrations'),
   join(process.cwd(), 'src/db/migrations'),
@@ -246,6 +246,53 @@ export class PostgresStore implements Store {
         status: String(r.status) as AlarmEvent['status'],
       })),
     };
+  }
+
+  /* ---------------- 历史采样 ---------------- */
+
+  async appendHistory(rows: HistorySample[]): Promise<void> {
+    if (!rows.length) return;
+    const values: string[] = [];
+    const params: unknown[] = [];
+    rows.forEach((r, i) => {
+      const b = i * 6;
+      values.push(`($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6})`);
+      params.push(r.pointId, r.t, r.v, r.level, r.temperature, r.humidity);
+    });
+    await this.q(
+      `INSERT INTO sensor_history (point_id,ts,v,level,temperature,humidity) VALUES ${values.join(',')}`,
+      params,
+    );
+  }
+
+  private toHistoryRow(r: Row): HistoryRow {
+    return {
+      t: new Date(String(r.ts)).toISOString(),
+      v: num(r.v),
+      level: num(r.level) as AlarmLevel,
+      temperature: r.temperature == null ? null : num(r.temperature),
+      humidity: r.humidity == null ? null : num(r.humidity),
+    };
+  }
+
+  async queryHistory(pointId: string, from: string, to: string, limit: number): Promise<HistoryPage> {
+    const where = 'WHERE point_id=$1 AND ts>=$2 AND ts<=$3';
+    const p = [pointId, from, to];
+    const [c] = await this.q(`SELECT COUNT(*)::int AS n FROM sensor_history ${where}`, p);
+    const total = num(c?.n ?? 0);
+    const take = Math.max(1, Math.trunc(limit) || 1000);
+    const rows = await this.q(
+      `SELECT ts,v,level,temperature,humidity FROM sensor_history ${where} ORDER BY ts DESC LIMIT ${take}`,
+      p,
+    );
+    return { total, rows: rows.map(r => this.toHistoryRow(r)).reverse() };
+  }
+
+  async pruneHistory(before: string): Promise<number> {
+    const [c] = await this.q('SELECT COUNT(*)::int AS n FROM sensor_history WHERE ts<$1', [before]);
+    const n = num(c?.n ?? 0);
+    if (n > 0) await this.q('DELETE FROM sensor_history WHERE ts<$1', [before]);
+    return n;
   }
 
   async saveRefreshToken(hash: string, expiresAt: string, userId: string): Promise<void> {
