@@ -20,7 +20,8 @@
     "test:alarm": "tsx tests/alarm-hysteresis.mts",
     "test:sse": "tsx tests/sse-backpressure.mts",
     "probe:mqtt": "tsx tools/mqtt-probe.mts",
-    "test:mysql": "tsx tests/mysql-store.mts"
+    "test:mysql": "tsx tests/mysql-store.mts",
+    "test:rawlog": "tsx tests/rawlog.mts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",

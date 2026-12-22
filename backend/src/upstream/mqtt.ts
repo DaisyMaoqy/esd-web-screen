@@ -13,6 +13,13 @@ import type {
   CommandResult, FanCommand, HistoryQuery, ParamsWriteResult, RelayProbeResult, UpstreamClient, UpstreamDiagnostics,
 } from './UpstreamClient.js';
 import { coilAction } from './relayFrame.js';
+import { mqttRawLog } from './rawLog.js';
+
+/** 从原始字节里抠出 msgType（不做完整解析，避免为日志再跑一遍 JSON.parse）；取 1KB 窗口，SensorData 的 msgType 常在数组之后 */
+const sniffMsgType = (buf: Buffer): string | undefined => {
+  const m = /"msgType"\s*:\s*"([^"]{1,48})"/.exec(buf.subarray(0, 1024).toString('utf8'));
+  return m?.[1];
+};
 
 /**
  * 第三方 MQTT 上游适配器（方案文档：docs/第三方MQTT融合实施方案.md 阶段 1）。
@@ -167,9 +174,11 @@ export class MqttUpstreamClient implements UpstreamClient {
     c.on('connect', () => {
       this.connected = true;
       logger.info('mqtt_connected', { url: env.MQTT_URL, topic: env.MQTT_TOPIC_DATA });
+      mqttRawLog.event('connect', { url: env.MQTT_URL, topic: env.MQTT_TOPIC_DATA, machineId: env.MQTT_MACHINE_ID });
       c.subscribe(env.MQTT_TOPIC_DATA, { qos: env.MQTT_QOS as 0 | 1 | 2 }, err => {
         if (err) logger.error('mqtt_subscribe_failed', { message: err.message });
         else logger.info('mqtt_subscribed', { topic: env.MQTT_TOPIC_DATA, qos: env.MQTT_QOS });
+        mqttRawLog.event(err ? 'subscribe_failed' : 'subscribe', { topic: env.MQTT_TOPIC_DATA, qos: env.MQTT_QOS, error: err?.message });
       });
       // 重连后立刻重问绑定关系与传感器配置，避免设备侧改动后大屏长时间用旧映射
       this.requestBindings();
@@ -179,13 +188,23 @@ export class MqttUpstreamClient implements UpstreamClient {
         this.bindingsTimer.unref();
       }
     });
-    c.on('reconnect', () => logger.warn('mqtt_reconnecting', { afterMs: env.MQTT_RECONNECT_MS }));
+    c.on('reconnect', () => { logger.warn('mqtt_reconnecting', { afterMs: env.MQTT_RECONNECT_MS }); mqttRawLog.event('reconnect', { afterMs: env.MQTT_RECONNECT_MS }); });
     c.on('close', () => {
       if (this.connected) logger.warn('mqtt_connection_closed', { hint: '保留最后一次快照并整体降级为离线，不清空点位' });
       this.connected = false;
+      mqttRawLog.event('close', {});
     });
-    c.on('error', err => logger.error('mqtt_error', { message: err.message }));
-    c.on('message', (_topic, payload) => this.onPayload(payload));
+    c.on('error', err => { logger.error('mqtt_error', { message: err.message }); mqttRawLog.event('error', { message: err.message }); });
+    // 原始报文留痕：先落盘再解析，非 JSON / 未知 msgType 也能回溯到原样
+    c.on('message', (topic, payload, packet) => {
+      const raw = Buffer.isBuffer(payload) ? payload : Buffer.from(String(payload), 'utf8');
+      mqttRawLog.record('in', topic, raw, {
+        qos: (packet as { qos?: number } | undefined)?.qos,
+        retain: (packet as { retain?: boolean } | undefined)?.retain,
+        msgType: sniffMsgType(raw),
+      });
+      this.onPayload(payload as Buffer);
+    });
   }
 
   /** 主动查询 DO 绑定关系（设备回 analogIoBindingsRet） */
@@ -208,7 +227,9 @@ export class MqttUpstreamClient implements UpstreamClient {
 
   private publish(body: AnyObj): void {
     if (!this.client || !this.connected) return;
-    this.client.publish(env.MQTT_TOPIC_COMMAND, JSON.stringify(body), { qos: env.MQTT_QOS as 0 | 1 | 2 });
+    const text = JSON.stringify(body);
+    mqttRawLog.record('out', env.MQTT_TOPIC_COMMAND, text, { qos: env.MQTT_QOS, msgType: str(body.msgType, '') });
+    this.client.publish(env.MQTT_TOPIC_COMMAND, text, { qos: env.MQTT_QOS as 0 | 1 | 2 });
   }
 
   /**

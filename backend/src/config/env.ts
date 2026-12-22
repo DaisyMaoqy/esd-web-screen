@@ -89,6 +89,16 @@ const schema = z.object({
   MQTT_VOLTAGE_SCALE: z.coerce.number().default(1),
   /** 工艺参数落盘文件名（相对 DATA_DIR，也可写绝对路径）；MQTT 模式无参数接口，本地即权威源 */
   MQTT_PARAMS_FILE: z.string().default('mqtt-params.json'),
+  /** MQTT 原始报文日志（溯源用）：auto=非生产开 / on=强制开 / off=关 */
+  MQTT_RAW_LOG: z.enum(['auto', 'on', 'off']).default('auto'),
+  /** 原始报文日志文件名（相对 DATA_DIR，也可写绝对路径） */
+  MQTT_RAW_LOG_FILE: z.string().default('mqtt-raw.log'),
+  /** 单个日志文件上限字节数，超过即轮转（默认 20MB） */
+  MQTT_RAW_LOG_MAX_BYTES: z.coerce.number().int().min(65_536).default(20_000_000),
+  /** 轮转保留份数（mqtt-raw.log.1 … .N） */
+  MQTT_RAW_LOG_KEEP: z.coerce.number().int().min(1).max(50).default(5),
+  /** 单条报文最多记录多少字节，超出截断并标记 truncated */
+  MQTT_RAW_LOG_MAX_PAYLOAD: z.coerce.number().int().min(256).default(4096),
   /** 一个点位超过该时长没有 SensorData 就判离线（ms） */
   MQTT_ONLINE_TIMEOUT_MS: z.coerce.number().int().min(5000).default(30000),
   /** AnalogIoState 每 200ms 上报，超过该时长没有新帧视为 IO 状态未知（ms） */

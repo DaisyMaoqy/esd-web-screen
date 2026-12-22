@@ -19,6 +19,7 @@ import { eventsRoutes } from './modules/events/events.routes.js';
 import { EventsService } from './modules/events/events.service.js';
 import { streamRoutes } from './modules/stream/stream.routes.js';
 import { usersRoutes } from './modules/users/users.routes.js';
+import { diagnosticsRoutes } from './modules/diagnostics/diagnostics.routes.js';
 
 export function createApp(ctx: AppContext): Express {
   const app = express();
@@ -62,6 +63,7 @@ export function createApp(ctx: AppContext): Express {
   v1.use(healthRoutes(ctx));
   v1.use(authRoutes(ctx));
   v1.use(usersRoutes(ctx));
+  v1.use(diagnosticsRoutes(ctx));
   v1.use(pointsRoutes(ctx, new PointsService(ctx)));
   v1.use(fansRoutes(ctx, ctx.fanService));
   v1.use(linksRoutes(ctx, new LinkService(ctx)));

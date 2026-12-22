@@ -39,6 +39,7 @@ Base：`/api/v1`。成功响应 `{ "code":0, "message":"ok", "data":..., "reques
 | GET | `/auth/me` | 已登录 | 当前登录者 `{userId,username,role}` |
 | GET | `/params/state` | 否 | 工艺参数来源诊断（第三方接口/缓存/只读） |
 | GET | `/users` | **admin** | 用户列表（不含口令哈希） |
+| GET | `/diagnostics/mqtt-raw?lines=200` | **admin** | MQTT 原始报文日志尾部（溯源排查，读 `$DATA_DIR/mqtt-raw.log`） |
 | POST | `/users` | **admin** | 新增用户 `{username,password,role}` |
 | PATCH | `/users/:id` | **admin** | 修改角色/启停 `{role?,enabled?}` |
 | PUT | `/users/:id/password` | **admin** | 重置密码 `{password}`（旧令牌立即失效） |

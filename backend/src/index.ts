@@ -6,6 +6,7 @@ import { createStore } from './db/index.js';
 import { createUpstreamClient } from './upstream/index.js';
 import { Poller } from './upstream/poller.js';
 import { ParamGateway } from './upstream/ParamGateway.js';
+import { mqttRawLog } from './upstream/rawLog.js';
 import { ensureSeedUsers } from './modules/auth/bootstrap.js';
 import { EventBus } from './realtime/EventBus.js';
 import { SnapshotStore } from './realtime/SnapshotStore.js';
@@ -21,6 +22,7 @@ async function main(): Promise<void> {
   await ensureSeedUsers(store);
 
   const upstream = createUpstreamClient();
+  await mqttRawLog.init();
   const params = new ParamGateway(upstream);
   const bus = new EventBus();
   const snapshots = new SnapshotStore();
@@ -58,6 +60,7 @@ async function main(): Promise<void> {
     server.close(async () => {
       // 推模式适配器（MQTT）需要在退出前断开长连接，避免 Broker 侧残留会话
       if (upstream.close) await upstream.close();
+      await mqttRawLog.close();
       await store.close();
       logger.info('shutdown_complete');
       process.exit(0);

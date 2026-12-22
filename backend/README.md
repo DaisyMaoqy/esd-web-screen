@@ -123,6 +123,26 @@ npm run test:mysql        # MySQL 驱动全契约（需自备 MySQL 8.0，见下
 MYSQL_TEST_URL="mysql://root@127.0.0.1:13306/esd_screen_test" npm run test:mysql   # 54 项
 ```
 
+## 7.6 MQTT 原始报文日志（溯源用）
+
+现场排查经常需要知道「第三方那一刻到底发了什么」，所以除了应用日志，还会把**收发原始报文**逐条落盘：
+
+- 文件：`$DATA_DIR/mqtt-raw.log`（默认 `backend/data/mqtt-raw.log`，已在 `.gitignore` 内），JSONL，一行一条；
+- 字段：`{ts, dir, topic, qos, retain, msgType, bytes, payload}`，`dir` 为 `in`（收）/`out`（发）/`sys`（连接、订阅、重连、断开、错误事件）；
+- **先落盘再解析**：不是 JSON、`msgType` 未知也能回溯到原样字节；二进制报文（非法 UTF-8）自动转 base64 并带 `encoding:"base64"`；
+- 写入方式：追加 + 批量（300ms 或 64KB 刷一次），不影响采集节奏；队列积压超 5000 条只丢弃并计数，不阻塞数据链路；
+- 轮转：单文件超 `MQTT_RAW_LOG_MAX_BYTES`（默认 20MB，约 2 小时报文量）即转出 `.1/.2…`，保留 `MQTT_RAW_LOG_KEEP`（默认 5）份，磁盘占用有上限；
+- 开关：`MQTT_RAW_LOG=auto`（默认，非 production 自动开、production 关）/ `on` / `off`；单条超 `MQTT_RAW_LOG_MAX_PAYLOAD`（默认 4096 字节）截断并标 `truncated`。
+
+不登服务器也能看最近报文（仅管理员）：
+
+```bash
+curl -H "Authorization: Bearer $ADMIN_TOKEN" "http://127.0.0.1:3000/api/v1/diagnostics/mqtt-raw?lines=200"
+# → { enabled, file, writtenBytes, dropped, lines: ["<原始 JSONL 行>", ...] }（只读文件尾部 256KB）
+```
+
+自检（不连 Broker，验证落盘/截断/轮转/tail/base64）：`npm run test:rawlog`
+
 ## 8. 常见坑
 
 1. **改了 `.env` 不见效**：本服务不读 `.env` 文件，确认变量真的进了进程环境（`node -e "console.log(process.env.MQTT_URL)"`）。
