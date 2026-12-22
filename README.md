@@ -137,7 +137,7 @@ Windows 开发机的 Docker Desktop 安装、环境变量最小集、`npm.ps1` �
 
 ### 底部两张表的自动滚动（对齐桌面工具）
 
-`实时点位静电数据` 与 `实时点位离线消息` 在行数超出一屏时自动向上滚动，逻辑与 `esd-screen-monitor` 的 `initTableAutoScroll()` 一致：
+`实时点位静电数据` 与 `点位离线消息` 在行数超出一屏时自动向上滚动，逻辑与 `esd-screen-monitor` 的 `initTableAutoScroll()` 一致：
 
 - 速度 **24px/秒**，用 `requestAnimationFrame` + 亚像素累计推进（`scrollTop` 只能取整，直接每帧加 0.4px 会原地不动）。
 - 内容溢出时把数据行**再复制一份**拼在真实行后面，滚到真实内容末尾时 `scrollTop -= 原内容高度` 回绕，画面无缝、看不到“跳回顶部”。

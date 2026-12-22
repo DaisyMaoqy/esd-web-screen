@@ -9,7 +9,7 @@ export function OfflineTable({ snapshot }: Props) {
 
   return (
     <div className="panel tbl-panel">
-      <div className="p-head"><span className="tri" /><h2>实时点位离线消息</h2><span className="en">最近 12 条</span></div>
+      <div className="p-head"><span className="tri" /><h2>点位离线消息</h2><span className="en">最近 12 条</span></div>
       <div className="tbl-wrap" ref={marquee.boxRef} onMouseEnter={marquee.onMouseEnter} onMouseLeave={marquee.onMouseLeave}>
         <table>
           <thead><tr><th>厂区</th><th>点位名称</th><th>状态</th><th>时间</th></tr></thead>
