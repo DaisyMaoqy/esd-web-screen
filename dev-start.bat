@@ -39,8 +39,8 @@ rem JWT_REFRESH_SECRET 已改为可选（当前代码未使用），不再设置
 set "NODE_ENV=development"
 set "PORT=3000"
 set "LOG_LEVEL=info"
-set "DB_DRIVER=memory"
-set "UPSTREAM_MODE=mock"
+if not defined DB_DRIVER     set "DB_DRIVER=memory"
+if not defined UPSTREAM_MODE set "UPSTREAM_MODE=mock"
 set "DATA_DIR=%ROOT%\backend\data"
 set "CORS_ORIGIN=http://localhost:5173,http://localhost:8080"
 echo     数据源 mock / 存储 memory / 管理员 %ADMIN_USER% / 只读 %VIEWER_USER%

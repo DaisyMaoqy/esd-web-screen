@@ -89,6 +89,24 @@ cd frontend && npm run build
 
 Windows 开发机的 Docker Desktop 安装、环境变量最小集、`npm.ps1` 执行策略等细节见 `docs/DEV-LOCAL.md`。
 
+### 本地一键启动脚本（Windows，仓库根双击）
+
+| 脚本 | 数据源 | 用途 |
+| --- | --- | --- |
+| `dev-start.bat` | `UPSTREAM_MODE=mock` + `DB_DRIVER=memory` | 纯本机开发，假数据、不碰任何真实设备 |
+| `dev-start-mqtt.bat` | `UPSTREAM_MODE=mqtt`，参数取自 `backend\.env.live` | 连真实 Broker，看实机传感器与离子风机状态 |
+| `backend\_run-live-backend.bat` | 同 `.env.live`，只起后端 | 改完后端代码只重启后端（Vite 保持不动；先关掉正在跑的后端窗口再双击） |
+
+注意事项：
+
+1. **两个脚本不要同时开**。都要占用 3000（后端）和 5173（前端），先开的那个不会被自动顶掉，后开的会因端口冲突失败。`dev-start-mqtt.bat` 启动前会检查 3000 是否被占用，被 mock 版占着时会提示先关掉 `ESD-Backend-3000` 窗口。
+2. 切换数据源 = 关掉旧的两个窗口，再双击另一个脚本。**光刷新浏览器页面不会切换数据源**——数据源是后端进程启动时定的。
+3. `dev-start-mqtt.bat` 读 `backend\.env.live`（已被 `.gitignore` 的 `.env.*` 规则忽略，不会进版本库）。第一次用请把 `backend\mqtt-live.env.example` 复制成 `backend\.env.live` 并填 Broker 地址 / 账号 / 口令。后端**不加载 `.env` 文件**，只认进程环境变量，所以实机参数只能通过这个脚本（或自己 `set` 后再 `npm run dev`）注入，直接改 `backend\.env` 对 `npm run dev` 无效。
+4. 启动前端必须用 `npm run dev`。写成 `npx run dev` 会报 `npm error could not determine executable to run`——`npx` 会把 `run` 当成包名去找。
+5. 验证数据源：`curl http://localhost:3000/api/v1/ready`，看 `upstream` 是 `mock` 还是 `mqtt`，`upstreamDetail.connected` 应为 `true`；连不通时 `snapshot.overview.networkStatus` 会显示「MQTT 连接中断，正在重连」。
+6. **`.bat` 里的注释只写英文/ASCII**。UTF-8 中文注释在部分代码页下会被 cmd 按字节切碎，出现 `'xxx' 不是内部或外部命令` 之类报错，严重时后续 `set` 变量没生效导致后端起不来（`_run-live-backend.bat` 就是踩过这个坑改回来的）。
+7. 采集节奏、推送周期与本次多机接入的改动，见 `docs\采集节奏与推送方案-v1.md`；回归自检：`cd backend && npm run test:mqtt && npm run test:alarm && npm run test:sse`。
+
 ## 五、Docker 交付（第三方部署）
 
 ```bash
