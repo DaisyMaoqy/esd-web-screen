@@ -79,6 +79,8 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
   const validate = (): string | null => {
     const { level1, level2, level3 } = globalCfg.levels;
     if (!(level1 > 0 && level1 < level2 && level2 < level3 && level3 <= 3000)) return '全局阈值须满足 0 < 一级 < 二级 < 三级 ≤ 3000';
+    // 实时点位的运行状态/阈值/继电器都是只读回填，参数以设备侧为准，不做风机参数校验
+    if (isLivePoint) return null;
     if (draft.startThresholdV <= draft.stopThresholdV) return '启动阈值须大于停止阈值（滞回，避免继电器抖动）';
     const r = draft.relay;
     if (r.enabled && !r.host.trim()) return '启用真实继电器时必须填写串口服务器 IP';
@@ -107,9 +109,12 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
     setSaving(true); setError(null);
     try {
       await api.saveConfig(globalCfg);
-      // 实时点位的继电器参数只读（设备侧维护），保存时沿用原配置，避免默认值把现场接线覆盖掉
-      const keepRelay = fanConfigs.find(c => c.pointId === selectedId)?.relay ?? draft.relay;
-      const saved = await api.saveFanConfig(selectedId, isLivePoint ? { ...draft, relay: keepRelay } : draft);
+      // 实时点位的风机参数是只读回填（设备侧维护）：保存时原样写回，别把回填值当用户改动
+      const stored = fanConfigs.find(c => c.pointId === selectedId);
+      const payload: FanConfigInput = isLivePoint
+        ? { ...(stored ?? DEFAULT_FAN), relay: stored?.relay ?? draft.relay }
+        : draft;
+      const saved = await api.saveFanConfig(selectedId, payload);
       setFanConfigs(list => [...list.filter(c => c.pointId !== saved.pointId), saved]);
       onNotify('配置已保存并立即生效（无需重启）');
       // 让大屏的报警声立刻按新开关生效，不用等下一轮轮询
@@ -194,11 +199,22 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
 
             <div className="cfg-grid">
               <div className="cfg-group">
-                <div className="cfg-group-title">运行状态开关</div>
-                <label className="chk"><input type="checkbox" checked={draft.enabled} onChange={e => setDraft(d => ({ ...d, enabled: e.target.checked }))} />启用该点位风机（停用后拒绝一切控制命令）</label>
-                <label className="chk"><input type="checkbox" checked={draft.autoMode} onChange={e => setDraft(d => ({ ...d, autoMode: e.target.checked }))} />按阈值自动联动（默认关闭，60s 节流）</label>
-                <label>启动阈值(V)<input type="number" min={1} max={3000} value={draft.startThresholdV} onChange={e => setDraft(d => ({ ...d, startThresholdV: Number(e.target.value) }))} /></label>
-                <label>停止阈值(V)<input type="number" min={0} max={3000} value={draft.stopThresholdV} onChange={e => setDraft(d => ({ ...d, stopThresholdV: Number(e.target.value) }))} /></label>
+                <div className="cfg-group-title">{isLivePoint ? '运行状态（只读回填）' : '运行状态开关'}</div>
+                {isLivePoint ? (
+                  <div className="cfg-ro">
+                    <div className="cfg-ro-row"><i>该点位风机</i><em className={draft.enabled ? 'on' : 'off'}>{draft.enabled ? '已启用' : '已停用'}</em></div>
+                    <div className="cfg-ro-row"><i>联动方式</i><em>{draft.autoMode ? '按阈值自动联动（60s 节流）' : '仅手动 / 不自动联动'}</em></div>
+                    <div className="cfg-ro-row"><i>启动阈值</i><em className="mono">{draft.startThresholdV} V</em></div>
+                    <div className="cfg-ro-row"><i>停止阈值</i><em className="mono">{draft.stopThresholdV} V</em></div>
+                    <div className="cfg-ro-row"><i>当前工况</i><em className="mono">{point?.fanLabel ?? '--'} · {point ? `${point.fieldV.toFixed(1)} V` : '--'}</em></div>
+                    <div className="cfg-note">该点位由上位机实时采集：运行状态与启停阈值以设备侧为准，网页只回填显示当前值，不在此修改。</div>
+                  </div>
+                ) : <>
+                  <label className="chk"><input type="checkbox" checked={draft.enabled} onChange={e => setDraft(d => ({ ...d, enabled: e.target.checked }))} />启用该点位风机（停用后拒绝一切控制命令）</label>
+                  <label className="chk"><input type="checkbox" checked={draft.autoMode} onChange={e => setDraft(d => ({ ...d, autoMode: e.target.checked }))} />按阈值自动联动（默认关闭，60s 节流）</label>
+                  <label>启动阈值(V)<input type="number" min={1} max={3000} value={draft.startThresholdV} onChange={e => setDraft(d => ({ ...d, startThresholdV: Number(e.target.value) }))} /></label>
+                  <label>停止阈值(V)<input type="number" min={0} max={3000} value={draft.stopThresholdV} onChange={e => setDraft(d => ({ ...d, stopThresholdV: Number(e.target.value) }))} /></label>
+                </>}
               </div>
 
               <div className="cfg-group relay-group">
