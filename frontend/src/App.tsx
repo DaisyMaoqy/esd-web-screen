@@ -52,6 +52,8 @@ export default function App() {
         onOpenLogin={() => setLoginOpen(true)} onLogout={() => void logout()}
         soundOn={sound.soundOn} soundReady={sound.ready} soundCanEdit={sound.canEdit}
         soundBusy={sound.pending} onToggleSound={() => void sound.toggle()} />
+      {/* 告警播报条占位在顶栏下方，不再以浮层压住右上角点位读数 */}
+      <Alerts snapshot={snapshot} notice={notice} conn={conn} lastAlarm={lastAlarm} onDismiss={() => pushNotice(null)} />
       <div className="main">
         <OverviewPanel overview={snapshot?.overview} />
         <PointCards snapshot={snapshot} authed={isAdmin} onNeedLogin={() => setLoginOpen(true)}
@@ -71,7 +73,6 @@ export default function App() {
         onSuccess={(name, r) => pushNotice(`${name} 已登录（${r === 'admin' ? '管理员：可编辑配置' : '普通用户：只读展示'}）`)} />
       <PointDetailModal pointId={detailPointId} snapshot={snapshot}
         onClose={() => setDetailPointId(null)} onNotify={pushNotice} />
-      <Alerts notice={notice} conn={conn} lastAlarm={lastAlarm} onDismiss={() => pushNotice(null)} />
     </div>
   );
 }
