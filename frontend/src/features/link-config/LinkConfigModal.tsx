@@ -3,7 +3,7 @@ import { api, friendlyError } from '../../api/client.js';
 import type {
   AcqChannel, AcqConfigDoc, AcqLink, AreaOption, LevelConfig, LiveSensor, LiveTopology, RelayTestResult, ScreenSnapshot,
 } from '../../types/domain.js';
-import { signedV } from '../../core/format.js';
+import { signedV, sinceText } from '../../core/format.js';
 import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
 import { ParamStateHint } from '../config-modal/ParamStateHint.js';
 
@@ -21,11 +21,7 @@ const clock = (iso: string): string => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleTimeString('zh-CN', { hour12: false });
 };
-const agoText = (ms: number | null): string => {
-  if (ms === null) return '从未上报';
-  if (ms < 1000) return `${ms}ms 前`;
-  return `${(ms / 1000).toFixed(1)}s 前`;
-};
+const agoText = (ms: number | null): string => ms === null ? '从未上报' : sinceText(ms);
 
 const DEFAULT_LEVELS: LevelConfig = { level1: 200, level2: 600, level3: 1300 };
 
@@ -203,6 +199,8 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
 
   const enabledCount = draft.links.filter(l => l.enabled).length;
   const channelCount = draft.links.reduce((n, l) => n + l.slaves.length, 0);
+  // draft 保存时是排序过的，比较前把 original 也过一遍 sortDoc，否则永远判成「有改动」
+  const dirty = Boolean(original) && JSON.stringify(draft) !== JSON.stringify(sortDoc(structuredClone(original as AcqConfigDoc)));
   const topology: LiveTopology | undefined = snapshot?.topology;
   const liveLinkByAddr = new Map((topology?.links ?? []).map(t => [t.linkId, t]));
 
@@ -211,8 +209,8 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
       <div className="modal link-modal">
         <div className="modal-head">
           <div>
-            <div className="modal-title">🔗 串口服务器配置</div>
-            {SHOW_HELP_TEXT && <div className="modal-sub">设置报警阈值 · 配置采集链路 · 管理从站通道　|　{draft.links.length} 条链路 · {channelCount} 个传感器点位 · {enabledCount} 条启用 · v{draft.version}</div>}
+            <div className="modal-title">🔗 链路配置</div>
+            {SHOW_HELP_TEXT && <div className="modal-sub">串口服务器采集链路 · 报警阈值 · 从站通道　|　{draft.links.length} 条链路 · {channelCount} 个传感器点位 · {enabledCount} 条启用 · v{draft.version}</div>}
           </div>
           <button className="modal-close" onClick={onClose}>✕</button>
         </div>
@@ -375,8 +373,12 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
         <div className="modal-actions">
           <span className="form-error">{error}</span>
           {!authed && <button className="btn" onClick={onNeedLogin}>仅管理员可编辑</button>}
-          <button className="btn" disabled={saving} onClick={() => void restore()}>恢复上一版</button>
-          <button className="btn" onClick={() => { setDraft(structuredClone(original)); setTestResults({}); setError(null); }}>重置</button>
+          <button className="btn" disabled={saving || !authed}
+            title="把服务端记录的上一版参数整份写回（保存过一次后才有上一版；快照落在 DATA_DIR，重启不丢）"
+            onClick={() => void restore()}>恢复上一版</button>
+          <button className="btn" disabled={!dirty}
+            title={dirty ? '放弃本次未保存的修改，回到上次保存的内容' : '当前没有未保存的修改'}
+            onClick={() => { setDraft(structuredClone(original)); setTestResults({}); setError(null); }}>撤销修改</button>
           <button className="btn" onClick={onClose}>关闭</button>
           <button className="btn primary" disabled={saving || !authed} onClick={() => void save()}>{saving ? '保存中…' : '💾 保存设置'}</button>
         </div>

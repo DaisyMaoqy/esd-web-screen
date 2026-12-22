@@ -79,6 +79,8 @@
 .tbl-wrap tbody tr.row-off td.st-off{opacity:1;font-weight:600}
 .tbl-wrap .row-off-tag{margin-left:6px;padding:0 3px;border:1px solid rgba(var(--off-rgb),.65);border-radius:2px;color:var(--off);font-size:var(--fs-micro);letter-spacing:0}
 .tbl-wrap .row-off-age{margin-left:6px;color:var(--off);font-size:var(--fs-micro);white-space:nowrap}
+/* 表头「离线 N」提示：离线点位已从实时表摘出，这里给个可悬停的入口提示 */
+.p-head .tbl-off-chip{flex:none;padding:1px 7px;border:1px solid rgba(var(--off-rgb),.55);border-radius:3px;background:rgba(var(--off-rgb),.1);color:var(--off);font-size:var(--fs-micro);letter-spacing:0;cursor:help;white-space:nowrap}
 /* 表格行「模拟」标记：与卡片同义，提示该行不是现场真实采集 */
 .tbl-wrap .row-sim{margin-left:6px;padding:0 3px;border:1px solid rgba(var(--lv-1-rgb),.5);border-radius:2px;color:var(--lv-1);font-size:var(--fs-micro);letter-spacing:0}
 /* 空态兜底：无数据时给出可读提示，替代原先整片空白；作用域收敛在 .tbl-wrap 内，不影响弹窗表格 */

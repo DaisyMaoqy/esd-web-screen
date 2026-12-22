@@ -1,4 +1,4 @@
-import type { ScreenSnapshot } from '../../types/domain.js';
+import type { ScreenSnapshot, PointSnapshot, Reading } from '../../types/domain.js';
 import { VALUE_COLOR, signedV, valueLevel, STATUS_TEXT, sinceText } from '../../core/format.js';
 import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
 import { useMarquee } from '../../core/useMarquee.js';
@@ -10,7 +10,6 @@ interface Props {
 }
 
 export function RealtimeTable({ snapshot, onOpenDetail }: Props) {
-  const rows = snapshot?.readings ?? [];
   const points = snapshot?.points ?? [];
   const cfg = snapshot?.legend ?? { level1: 500, level2: 1000, level3: 1500 };
   const marquee = useMarquee();
@@ -26,39 +25,61 @@ export function RealtimeTable({ snapshot, onOpenDetail }: Props) {
     return same.length === 1 ? same[0].id : null;
   };
 
+  /**
+   * 这张表只放「有实时数据」的点位：已离线的点位从列表里摘掉（旧电压留在表里容易被当成实时值），
+   * 离线名单转到表头的高亮提示 + 右侧「点位离线消息」表里，信息不丢、也不再污染实时数据。
+   */
+  const online: Reading[] = [];
+  const offlinePoints: PointSnapshot[] = [];
+  for (const r of snapshot?.readings ?? []) {
+    const pid = resolvePointId(r.pointId, r.point);
+    const pt = pid ? points.find(p => p.id === pid) : undefined;
+    if (pt && !pt.online) { if (!offlinePoints.some(o => o.id === pt.id)) offlinePoints.push(pt); }
+    else online.push(r);
+  }
+
   /** clone = 跑马灯复制出来的那份行：能点，但不进 Tab 序、不重复播报 */
   const buildRows = (clone: boolean) => {
-    if (rows.length === 0) {
-      return <tr><td colSpan={6} className="tbl-empty">暂无实时数据</td></tr>;
+    if (online.length === 0) {
+      return <tr><td colSpan={6} className="tbl-empty">{offlinePoints.length > 0 ? '当前没有在线点位的数据，离线点位见右侧「点位离线消息」' : '暂无实时数据'}</td></tr>;
     }
-    return rows.map(r => {
+    return online.map(r => {
       const lv = r.level ?? valueLevel(r.valueV, cfg);
       const pid = onOpenDetail ? resolvePointId(r.pointId, r.point) : null;
       const open = pid ? () => onOpenDetail?.(pid) : undefined;
-      // 点位主键能定位到点位时才知道它是否离线：离线行不能再显示旧电压和「正常」
-      const pt = pid ? points.find(p => p.id === pid) : undefined;
-      const offline = Boolean(pt && !pt.online);
       return (
-        <tr key={`${clone ? 'c-' : ''}${r.id}`} className={[pid ? 'row-link' : '', offline ? 'row-off' : ''].filter(Boolean).join(' ') || undefined}
-          title={pid ? `点击查看 ${r.area} · ${r.point} 点位详情${offline ? `（已离线，最后上报 ${sinceText(pt?.updatedAt)}）` : ''}` : undefined}
+        <tr key={`${clone ? 'c-' : ''}${r.id}`} className={pid ? 'row-link' : undefined}
+          title={pid ? `点击查看 ${r.area} · ${r.point} 点位详情` : undefined}
           role={pid && !clone ? 'button' : undefined}
           tabIndex={pid && !clone ? 0 : undefined}
           onClick={open}
           onKeyDown={pid && !clone ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenDetail?.(pid); } } : undefined}>
           <td>{r.area}</td>
-          <td>{r.point}{r.simulated && <span className="row-sim" title="模拟模式演示值">模拟</span>}{offline && <span className="row-off-tag">离线</span>}</td>
-          <td className={`num ${offline ? 'v-off' : VALUE_COLOR[lv]}`}>{offline ? '--' : signedV(r.valueV)}</td>
-          <td className={offline ? 'st-off' : lv === 0 ? 'st-normal' : `st-${lv}`}>{offline ? '离线' : STATUS_TEXT[lv]}</td>
-          <td className="temp">{offline || r.temperature === '--' || r.humidity === '--' ? '--' : `${r.temperature} / ${r.humidity}`}</td>
-          <td>{r.time}{offline && <span className="row-off-age">{sinceText(pt?.updatedAt)}</span>}</td>
+          <td>{r.point}{r.simulated && <span className="row-sim" title="模拟模式演示值">模拟</span>}</td>
+          <td className={`num ${VALUE_COLOR[lv]}`}>{signedV(r.valueV)}</td>
+          <td className={lv === 0 ? 'st-normal' : `st-${lv}`}>{STATUS_TEXT[lv]}</td>
+          <td className="temp">{r.temperature !== '--' && r.humidity !== '--' ? `${r.temperature} / ${r.humidity}` : '--'}</td>
+          <td>{r.time}</td>
         </tr>
       );
     });
   };
 
+  const offlineHint = offlinePoints.length === 0 ? null : (
+    <span className="tbl-off-chip" title={offlinePoints.map(p => `${p.area} · ${p.name}（最后上报 ${sinceText(p.updatedAt)}）`).join('\n')}>
+      离线 {offlinePoints.length}
+      {offlinePoints.length === 1 && ` · ${offlinePoints[0].name}`}
+      {` · ${sinceText(offlinePoints[0].updatedAt)}`}
+    </span>
+  );
+
   return (
     <div className="panel tbl-panel">
-      <div className="p-head"><span className="tri" /><h2>实时点位静电数据</h2><span className="en">{SHOW_HELP_TEXT ? '数据实时刷新 · 每个点位显示最新一条 · 点行查看详情' : '点行查看详情'}</span></div>
+      <div className="p-head">
+        <span className="tri" /><h2>实时点位静电数据</h2>
+        <span className="en">{SHOW_HELP_TEXT ? '数据实时刷新 · 每个点位显示最新一条 · 点行查看详情' : '点行查看详情'}</span>
+        {offlineHint}
+      </div>
       <div className="tbl-wrap" ref={marquee.boxRef} onMouseEnter={marquee.onMouseEnter} onMouseLeave={marquee.onMouseLeave}>
         <table>
           <thead><tr><th>厂区</th><th>点位名称</th><th>静电电压(V)</th><th>状态</th><th>温湿度</th><th>时间</th></tr></thead>
