@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { env } from '../config/env.js';
 import { logger } from '../shared/logger.js';
-import type { AlarmQuery, Store } from './store.js';
+import type { AlarmPage, AlarmQuery, Store } from './store.js';
 import { DEFAULT_GLOBAL_CONFIG, defaultAcqConfig } from './store.js';
 import type { AcqConfigDoc, AcqConfigInput, AlarmEvent, AppUser, CommandAudit, FanConfig, GlobalConfig } from '../shared/types.js';
 
@@ -96,14 +96,21 @@ export class MemoryStore implements Store {
     }
     await this.flush();
   }
-  async listAlarmEvents(q: AlarmQuery): Promise<{ rows: AlarmEvent[]; total: number }> {
-    let rows = this.data.alarmEvents;
-    if (q.pointId) rows = rows.filter(e => e.pointId === q.pointId);
-    if (q.area) rows = rows.filter(e => e.area === q.area);
-    if (q.level !== undefined) rows = rows.filter(e => e.level === q.level);
-    if (q.status) rows = rows.filter(e => e.status === q.status);
+  async listAlarmEvents(q: AlarmQuery): Promise<AlarmPage> {
+    // 先按「厂区 / 状态 / 时间窗」收敛出一批基础行，等级胶囊的条数就按这批算（忽略等级自身筛选）
+    let base = this.data.alarmEvents;
+    if (q.pointId) base = base.filter(e => e.pointId === q.pointId);
+    if (q.area) base = base.filter(e => e.area === q.area);
+    if (q.status) base = base.filter(e => e.status === q.status);
+    if (q.fromTime) base = base.filter(e => e.startTime >= q.fromTime!);
+    if (q.toTime) base = base.filter(e => e.startTime <= q.toTime!);
+    const facets: AlarmPage['facets'] = { 1: 0, 2: 0, 3: 0 };
+    for (const e of base) if (e.level === 1 || e.level === 2 || e.level === 3) facets[e.level]++;
+    let rows = base;
+    const levels = q.levels?.length ? q.levels : q.level !== undefined ? [q.level] : [];
+    if (levels.length) rows = rows.filter(e => levels.includes(e.level));
     rows = [...rows].sort((a, b) => b.startTime.localeCompare(a.startTime));
-    return { total: rows.length, rows: rows.slice(q.offset, q.offset + q.limit) };
+    return { total: rows.length, facets, rows: rows.slice(q.offset, q.offset + q.limit) };
   }
 
   async saveRefreshToken(hash: string, expiresAt: string, userId: string): Promise<void> {

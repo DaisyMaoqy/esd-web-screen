@@ -2,7 +2,7 @@ import { API_BASE, EP } from './endpoints.js';
 import type {
   AcqConfigDoc, AcqConfigInput, AcqLink, ApiEnvelope, ApiError, FanConfig, FanConfigInput,
   GlobalConfig, ParamState, PointDetail, PointHistory, PublicUser, RelayConfig,
-  RelayTestResult, ScreenSnapshot, UserRole, AlarmEvent,
+  RelayTestResult, ScreenSnapshot, UserRole, AlarmEvent, AlarmLevel, AlarmPage,
 } from '../types/domain.js';
 
 export class ApiClientError extends Error {
@@ -124,15 +124,21 @@ export const api = {
   testRelay: (id: string, relay?: RelayConfig) =>
     request<RelayTestResult>(EP.relayTest(id), { method: 'POST', body: relay ? { relay } : {} }),
   getLinks: () => request<AcqConfigDoc>(EP.links),
-  /** 告警记录：按开始时间倒序，支持状态 / 等级过滤 */
-  getAlarmEvents: (q: { status?: 'active' | 'closed'; level?: number; limit?: number; offset?: number } = {}) => {
+  /** 告警记录：按开始时间倒序，支持厂区 / 等级多选 / 状态 / 时间窗 + 分页（对齐桌面工具「报警记录」） */
+  getAlarmEvents: (q: {
+    area?: string; levels?: AlarmLevel[]; status?: 'active' | 'closed';
+    from?: string; to?: string; page?: number; pageSize?: number;
+  } = {}) => {
     const params = new URLSearchParams();
+    if (q.area) params.set('area', q.area);
+    if (q.levels?.length) params.set('levels', q.levels.join(','));
     if (q.status) params.set('status', q.status);
-    if (q.level) params.set('level', String(q.level));
-    if (q.limit) params.set('limit', String(q.limit));
-    if (q.offset) params.set('offset', String(q.offset));
+    if (q.from) params.set('from', q.from);
+    if (q.to) params.set('to', q.to);
+    if (q.page) params.set('page', String(q.page));
+    if (q.pageSize) params.set('pageSize', String(q.pageSize));
     const qs = params.toString();
-    return request<{ rows: AlarmEvent[]; total: number }>(`${EP.events}${qs ? `?${qs}` : ''}`);
+    return request<AlarmPage>(`${EP.events}${qs ? `?${qs}` : ''}`);
   },
   saveLinks: (c: AcqConfigInput) => request<AcqConfigDoc>(EP.links, { method: 'PUT', body: c }),
   restoreLinks: () => request<AcqConfigDoc>(EP.linksRestore, { method: 'POST' }),

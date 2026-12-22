@@ -35,3 +35,26 @@
 .alarm-filters select:focus{outline:none;border-color:var(--line-bright);box-shadow:var(--glow-1)}
 .alarm-table .num{font-variant-numeric:tabular-nums}
 .alarm-empty{text-align:center;color:var(--text-faint);padding:22px 0}
+
+/* 告警记录：等级胶囊（多选 + 条数徽标）、滚动区、分页 */
+.alarm-modal .modal-body{display:flex;flex-direction:column;min-height:0}
+.al-chips{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.al-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:var(--r-pill);
+  background:rgba(8,28,56,.6);border:1px solid rgba(var(--line-rgb),.3);color:var(--text-label);
+  font-size:var(--fs-xs);cursor:pointer}
+.al-chip:hover{border-color:var(--line-bright);color:var(--text-accent)}
+.al-chip.on{background:rgba(34,211,238,.16);border-color:var(--line-bright);color:#eafaff}
+.al-chip i{font-style:normal;font-variant-numeric:tabular-nums;color:var(--text-dim)}
+.al-chip.on i{color:var(--text-accent)}
+.al-chip.lv-1.on{background:rgba(251,198,60,.18);border-color:rgba(251,198,60,.6);color:#ffd76a}
+.al-chip.lv-2.on{background:rgba(251,146,60,.2);border-color:rgba(251,146,60,.6);color:#ffb27a}
+.al-chip.lv-3.on{background:rgba(251,113,133,.2);border-color:rgba(251,113,133,.6);color:#ff93a2}
+.alarm-table-wrap{flex:1;min-height:0;overflow:auto;border:1px solid var(--line-1);border-radius:var(--r-sm)}
+.alarm-table-wrap thead th{position:sticky;top:0;z-index:1;background:rgba(6,24,48,.96)}
+.alarm-table td{white-space:nowrap}
+.al-mono{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--text-dim);font-size:var(--fs-xs)}
+.al-state{font-size:var(--fs-xs);padding:2px 8px;border-radius:var(--r-pill);border:1px solid rgba(var(--line-rgb),.35);color:var(--text-label)}
+.al-state.on{color:var(--lv-3);border-color:rgba(var(--lv-3-rgb),.55)}
+.alarm-pager{flex:none;margin-top:10px}
+.alarm-pager .pager-btn.on{border-color:var(--line-bright);color:#eafaff;opacity:1;cursor:default}
+.alarm-pager .pager-gap{color:var(--text-dim)}

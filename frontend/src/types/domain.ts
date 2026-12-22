@@ -148,6 +148,14 @@ export interface AlarmEvent {
   peakV: number; startTime: string; endTime: string | null;
   status: 'active' | 'closed';
 }
+/** GET /events 分页结果：行 + 总数 + 各等级条数（等级胶囊徽标） */
+export interface AlarmPage {
+  rows: AlarmEvent[];
+  total: number;
+  facets: { 1: number; 2: number; 3: number };
+  page: number;
+  pageSize: number;
+}
 /** 工艺参数来源诊断（权威源为第三方接口） */
 export interface ParamState {
   source: 'upstream' | 'cache' | 'seed';

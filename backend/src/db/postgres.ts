@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { env } from '../config/env.js';
 import { logger } from '../shared/logger.js';
-import type { AlarmQuery, Store } from './store.js';
+import type { AlarmPage, AlarmQuery, Store } from './store.js';
 import type {
   AcqChannel, AcqConfigDoc, AcqConfigInput, AcqLink, AlarmEvent, AppUser, AreaOption,
   BuzzerConfig, CommandAudit, FanConfig, GlobalConfig, LevelConfig,
@@ -208,19 +208,36 @@ export class PostgresStore implements Store {
   async closeAlarmEvents(pointId: string, endTime: string): Promise<void> {
     await this.q("UPDATE alarm_event SET end_time=$2, status='closed' WHERE point_id=$1 AND status='active'", [pointId, endTime]);
   }
-  async listAlarmEvents(q: AlarmQuery): Promise<{ rows: AlarmEvent[]; total: number }> {
-    const where: string[] = [];
-    const p: unknown[] = [];
-    if (q.pointId) { p.push(q.pointId); where.push(`point_id=$${p.length}`); }
-    if (q.area) { p.push(q.area); where.push(`area=$${p.length}`); }
-    if (q.level !== undefined) { p.push(q.level); where.push(`level=$${p.length}`); }
-    if (q.status) { p.push(q.status); where.push(`status=$${p.length}`); }
+  async listAlarmEvents(q: AlarmQuery): Promise<AlarmPage> {
+    // 基础条件（厂区 / 状态 / 时间窗）：等级胶囊的条数按这批算，忽略等级自身筛选
+    const base: string[] = [];
+    const bp: unknown[] = [];
+    if (q.pointId) { bp.push(q.pointId); base.push(`point_id=$${bp.length}`); }
+    if (q.area) { bp.push(q.area); base.push(`area=$${bp.length}`); }
+    if (q.status) { bp.push(q.status); base.push(`status=$${bp.length}`); }
+    if (q.fromTime) { bp.push(q.fromTime); base.push(`start_time>=$${bp.length}`); }
+    if (q.toTime) { bp.push(q.toTime); base.push(`start_time<=$${bp.length}`); }
+    const bw = base.length ? `WHERE ${base.join(' AND ')}` : '';
+    const facets: AlarmPage['facets'] = { 1: 0, 2: 0, 3: 0 };
+    const fRows = await this.q(`SELECT level, count(*)::int AS n FROM alarm_event ${bw} GROUP BY level`, bp);
+    for (const r of fRows) {
+      const lv = num(r.level);
+      if (lv === 1 || lv === 2 || lv === 3) facets[lv] = num(r.n);
+    }
+    const where = [...base];
+    const p = [...bp];
+    const levels = q.levels?.length ? q.levels : q.level !== undefined ? [q.level] : [];
+    if (levels.length) {
+      where.push(`level IN (${levels.map((_, i) => `$${p.length + i + 1}`).join(',')})`);
+      p.push(...levels);
+    }
     const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const [c] = await this.q(`SELECT count(*)::int AS n FROM alarm_event ${w}`, p);
     const rows = await this.q(`SELECT * FROM alarm_event ${w} ORDER BY start_time DESC LIMIT $${p.length + 1} OFFSET $${p.length + 2}`,
       [...p, q.limit, q.offset]);
     return {
       total: num(c.n),
+      facets,
       rows: rows.map(r => ({
         id: String(r.id), pointId: String(r.point_id), area: String(r.area),
         level: num(r.level) as AlarmEvent['level'], peakV: num(r.peak_v),

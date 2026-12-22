@@ -61,7 +61,7 @@ export default function App() {
       <LinkConfigModal open={linksOpen} onClose={() => setLinksOpen(false)} snapshot={snapshot}
         authed={isAdmin} onNeedLogin={() => setLoginOpen(true)} onNotify={pushNotice} />
       <UserManageModal open={usersOpen} onClose={() => setUsersOpen(false)} onNotify={pushNotice} />
-      <AlarmRecordsModal open={alarmsOpen} onClose={() => setAlarmsOpen(false)} />
+      <AlarmRecordsModal open={alarmsOpen} onClose={() => setAlarmsOpen(false)} snapshot={snapshot} />
       <LoginDialog open={loginOpen} onClose={() => setLoginOpen(false)}
         onSuccess={(name, r) => pushNotice(`${name} 已登录（${r === 'admin' ? '管理员：可编辑配置' : '普通用户：只读展示'}）`)} />
       <PointDetailModal pointId={detailPointId} snapshot={snapshot}

@@ -7,9 +7,21 @@ export interface AlarmQuery {
   pointId?: string;
   area?: string;
   level?: number;
+  /** 等级多选（1/2/3）；为空表示不限 */
+  levels?: number[];
   status?: 'active' | 'closed';
+  /** 时间窗：按开始时间过滤，ISO 字符串 */
+  fromTime?: string;
+  toTime?: string;
   limit: number;
   offset: number;
+}
+
+/** 告警记录查询结果：分页行 + 总数 + 各等级条数（等级胶囊徽标用，忽略等级自身筛选） */
+export interface AlarmPage {
+  rows: AlarmEvent[];
+  total: number;
+  facets: { 1: number; 2: number; 3: number };
 }
 
 /** 仓储层契约：服务层只依赖此接口，数据库实现可替换（依赖注入） */
@@ -34,7 +46,7 @@ export interface Store {
 
   insertAlarmEvent(e: AlarmEvent): Promise<void>;
   closeAlarmEvents(pointId: string, endTime: string): Promise<void>;
-  listAlarmEvents(q: AlarmQuery): Promise<{ rows: AlarmEvent[]; total: number }>;
+  listAlarmEvents(q: AlarmQuery): Promise<AlarmPage>;
 
   saveRefreshToken(hash: string, expiresAt: string, userId: string): Promise<void>;
   /** 原子消费：存在则返回 userId 并删除（轮换），不存在返回 null */

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { env } from '../config/env.js';
 import { logger } from '../shared/logger.js';
-import type { AlarmQuery, Store } from './store.js';
+import type { AlarmPage, AlarmQuery, Store } from './store.js';
 import { DEFAULT_GLOBAL_CONFIG } from './store.js';
 import type {
   AcqChannel, AcqConfigDoc, AcqConfigInput, AcqLink, AlarmEvent, AppUser, AreaOption,
@@ -353,13 +353,27 @@ export class MysqlStore implements Store {
     );
   }
 
-  async listAlarmEvents(q: AlarmQuery): Promise<{ rows: AlarmEvent[]; total: number }> {
-    const where: string[] = [];
-    const p: unknown[] = [];
-    if (q.pointId) { p.push(q.pointId); where.push('point_id=?'); }
-    if (q.area) { p.push(q.area); where.push('area=?'); }
-    if (q.level !== undefined) { p.push(q.level); where.push('level=?'); }
-    if (q.status) { p.push(q.status); where.push('status=?'); }
+  async listAlarmEvents(q: AlarmQuery): Promise<AlarmPage> {
+    // 基础条件（厂区 / 状态 / 时间窗）：等级胶囊的条数按这批算，忽略等级自身筛选
+    const base: string[] = [];
+    const bp: unknown[] = [];
+    if (q.pointId) { bp.push(q.pointId); base.push('point_id=?'); }
+    if (q.area) { bp.push(q.area); base.push('area=?'); }
+    if (q.status) { bp.push(q.status); base.push('status=?'); }
+    if (q.fromTime) { bp.push(dt(q.fromTime)); base.push('start_time>=?'); }
+    if (q.toTime) { bp.push(dt(q.toTime)); base.push('start_time<=?'); }
+    const bw = base.length ? `WHERE ${base.join(' AND ')}` : '';
+    const facets: AlarmPage['facets'] = { 1: 0, 2: 0, 3: 0 };
+    const fRows = await this.q<Row>(`SELECT level, CAST(COUNT(*) AS SIGNED) AS n FROM alarm_event ${bw} GROUP BY level`, bp);
+    for (const r of fRows) {
+      const lv = num(r.level);
+      if (lv === 1 || lv === 2 || lv === 3) facets[lv] = num(r.n);
+    }
+    // 等级多选作为附加条件
+    const where = [...base];
+    const p = [...bp];
+    const levels = q.levels?.length ? q.levels : q.level !== undefined ? [q.level] : [];
+    if (levels.length) { where.push(`level IN (${levels.map(() => '?').join(',')})`); p.push(...levels); }
     const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const [c] = await this.q<Row>(`SELECT CAST(COUNT(*) AS SIGNED) AS n FROM alarm_event ${w}`, p);
     const rows = await this.q(
@@ -368,6 +382,7 @@ export class MysqlStore implements Store {
     );
     return {
       total: num(c?.n ?? 0),
+      facets,
       rows: rows.map(r => ({
         id: String(r.id), pointId: String(r.point_id), area: String(r.area),
         level: num(r.level) as AlarmEvent['level'], peakV: num(r.peak_v),
