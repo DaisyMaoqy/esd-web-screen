@@ -16,7 +16,8 @@ interface Props {
 
 const DEFAULT_GLOBAL: GlobalConfig = {
   levels: { level1: 200, level2: 600, level3: 1300 },
-  buzzer: { enabled: false, lv1: true, lv2: true, lv3: true },
+  // 声音提醒默认开启：报警必须能听到，与后端 DEFAULT_GLOBAL_CONFIG 保持一致
+  buzzer: { enabled: true, lv1: true, lv2: true, lv3: true },
 };
 const clockText = (iso: string): string => {
   const d = new Date(iso);

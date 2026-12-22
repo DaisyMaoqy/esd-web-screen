@@ -65,9 +65,9 @@ export interface Store {
 }
 
 export const DEFAULT_GLOBAL_CONFIG: GlobalConfig = {
-  // 对齐桌面工具 ESD-CONFIG/screen-config.json 与配置弹窗截图
+  // 对齐桌面工具 ESD-CONFIG/screen-config.json；声音提醒默认开启（报警必须能听到），分级全勾
   levels: { level1: 200, level2: 600, level3: 1300 },
-  buzzer: { enabled: false, lv1: true, lv2: true, lv3: true },
+  buzzer: { enabled: true, lv1: true, lv2: true, lv3: true },
 };
 
 /**
