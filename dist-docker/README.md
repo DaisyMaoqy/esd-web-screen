@@ -81,8 +81,31 @@ docker compose up -d -e API_UPSTREAM=10.20.30.40:3000 frontend
   DB_DRIVER=mysql
   DATABASE_URL=mysql://USER:PASSWORD@DB_HOST:3306/esd_screen
   ```
-  首次启动自动建库建表（账号需具备 CREATE 权限），只建本系统自有表：`app_user` / `refresh_token` / `command_audit` / `alarm_event` / `acq_*` / `fan_config` / `global_config`，**不动第三方业务数据**；
+  首次启动自动建库建表（账号需具备 CREATE 权限），只建本系统自有表：`app_user` / `refresh_token` / `command_audit` / `alarm_event` / `sensor_history` / `acq_*` / `fan_config` / `global_config`，**不动第三方业务数据**；
 - PostgreSQL 驱动已移除：第三方确认用 MySQL 8.0，只保留 `mysql` 与 `memory` 两种驱动。
+
+## 数据卷里的文件（`esd-data` → 容器内 `/app/data`）
+
+| 文件 | 说明 |
+|---|---|
+| `mqtt-params.json` | `UPSTREAM_MODE=mqtt` 时的工艺参数权威源（阈值/风机/链路点位），首次启动写默认种子，之后从「配置」「链路配置」弹窗改 |
+| `esd-store.json` | `DB_DRIVER=memory` 时的用户/令牌/告警/审计/采样历史 |
+| `mqtt-raw.log*` | **MQTT 原始报文留痕**（JSONL，按 20MB 轮转保留 5 份） |
+
+关于报文留痕：`MQTT_RAW_LOG=auto` 默认在 `NODE_ENV=production` 下**关闭**，避免长期占盘。现场需要追溯「第三方当时发了什么」时：
+
+```ini
+MQTT_RAW_LOG=on            # 打开
+MQTT_RAW_LOG_KEEP=5        # 保留份数（可选）
+```
+
+`docker compose restart backend` 后生效，日志在数据卷里；不登服务器查看最近报文：
+
+```powershell
+curl.exe -H "Authorization: Bearer <管理员令牌>" "http://<目标机IP>:8080/api/v1/diagnostics/mqtt-raw?lines=200"
+```
+
+取令牌：`POST /api/v1/auth/login`（body `{"username":"admin","password":"..."}`）返回 `data.accessToken`。
 
 ## 安全提醒
 

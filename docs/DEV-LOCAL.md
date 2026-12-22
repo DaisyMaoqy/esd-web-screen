@@ -52,6 +52,8 @@ docker compose restart backend    # 配置变更后重启
 docker compose down               # 下线（数据卷 esd-data 保留）
 ```
 
+数据卷 `esd-data`（容器内 `/app/data`）里是运行期文件：`mqtt-params.json`（MQTT 模式下的工艺参数权威源）、`esd-store.json`（`DB_DRIVER=memory` 时的用户/告警/审计/采样历史）、`mqtt-raw.log*`（报文留痕，默认生产不写）。`docker compose down` 保留卷，`down -v` 才会删。
+
 ### 方式 B：不装 Docker，直接跑源码
 
 适合只想快速验证前端样式或后端逻辑。需开两个终端。
@@ -66,7 +68,6 @@ npm.cmd run build          # 或开发模式： npm.cmd run dev （tsx watch，�
 $env:ADMIN_PASSWORD='Es@dmin2026'
 $env:VIEWER_PASSWORD='View@Screen2026'
 $env:JWT_ACCESS_SECRET='<32 位以上随机串>'
-$env:JWT_REFRESH_SECRET='<32 位以上随机串>'
 $env:DB_DRIVER='memory'
 $env:UPSTREAM_MODE='mock'
 $env:DATA_DIR='E:\mqy\git\esd-web-screen\backend\data'
@@ -74,6 +75,8 @@ $env:PORT='3000'
 $env:CORS_ORIGIN='http://localhost:5173'
 node dist\index.js
 ```
+
+> 懒人版：仓库根双击 `dev-start.bat`（mock）/ `dev-start-mqtt.bat`（实机 MQTT，读 `backend\.env.live`）即可，两个脚本会自动注入上面这组变量；行为与注意事项见根 `README.md` 第四节。
 
 终端 2 —— 前端：
 
@@ -89,13 +92,13 @@ npm.cmd run dev            # http://localhost:5173，Vite 代理 /api → 3000
 |---|---|---|---|
 | `ADMIN_PASSWORD` | **必填** | 任意 8 位以上 | 无默认值，缺失则启动即校验失败退出 |
 | `JWT_ACCESS_SECRET` | **必填** | 32 位以上随机串 | 生成方式见 `docs/JWT-KEY-SETUP.md` |
-| `JWT_REFRESH_SECRET` | **必填** | 32 位以上随机串 | 与 access 密钥不同 |
+| `JWT_REFRESH_SECRET` | 可省 | — | **当前代码未使用**（刷新令牌为服务端存储 + httpOnly Cookie），填了也无副作用，仅老配置兼容保留 |
 | `VIEWER_USER` / `VIEWER_PASSWORD` | 可省 | 默认 `viewer` / `View@Screen2026` | 只读账号，有内置默认值便于本地直接跑 |
-| `DB_DRIVER` | 可省 | `memory` | 生产用 `postgres` 并配 `DATABASE_URL` |
-| `UPSTREAM_MODE` | 可省 | `mock` | 内置模拟数据源，不触碰真实设备；生产用 `http` |
-| `DATA_DIR` | 可省 | 任意可写目录 | `memory` 驱动落盘位置，容器内为 `/app/data` |
+| `DB_DRIVER` | 可省 | `memory` | 生产用 `mysql` 并配 `DATABASE_URL`（PostgreSQL 驱动已移除） |
+| `UPSTREAM_MODE` | 可省 | `mock` | 实机直连 Broker 用 `mqtt`；第三方若提供 HTTP 接口则用 `http` |
+| `DATA_DIR` | 可省 | 任意可写目录 | `memory` 驱动落盘位置，容器内为 `/app/data`；MQTT 报文日志 `mqtt-raw.log` 也在这里 |
 | `CORS_ORIGIN` | 可省 | `http://localhost:5173` | 方式 A 走 Nginx 同源，填 `http://localhost:8080` |
-| `NODE_ENV` | 可省 | `development` | `production` 时禁用通配符 CORS，Cookie `secure` 生效 |
+| `NODE_ENV` | 可省 | `development` | `production` 时禁用通配符 CORS，Cookie `secure` 生效，且 MQTT 报文日志默认关闭 |
 
 `ADMIN_USER` / `VIEWER_USER` 只在**首次播种**时生效，之后账号口令由「👥 用户管理」接管，改 `.env` 不会覆盖库中账号。
 
@@ -159,3 +162,5 @@ docker load -i esd-web-screen-images.tar
 2. **PowerShell 5.1 语法**：不支持 `&&` / `||` / `??`，命令串联用 `;` 或 `if ($?) { ... }`。
 3. **环境变量作用域**：`$env:XX='...'` 只对当前终端会话有效，换窗口需重新设置。
 4. **`.env` 不入库**：已在 `.gitignore`，切勿提交真实密钥；密钥轮换见 `docs/JWT-KEY-SETUP.md`。
+5. **仓库里的 `.bat` 必须整份纯 ASCII + CRLF**：cmd 按块读批处理时会在 UTF-8 多字节字符边界错位切行，中文注释会让双击后满屏 `'xxx' 不是内部或外部命令`。改 `dev-start.bat` / `dev-start-mqtt.bat` 时提示语保持英文。
+6. **启动前自动清理残留**：两个启动脚本会先跑 `scripts/kill-dev-ports.ps1`，只结束命令行里带本仓库路径的 `node`/`cmd` 与标题为 `ESD-Backend-3000` / `ESD-Frontend-5173` 的空窗口；别的程序占用 3000/5173 时只报告不杀。该脚本必须存成 **UTF-8 带 BOM**（PowerShell 5.1 读无 BOM 会把中文当 ANSI 乱码）。

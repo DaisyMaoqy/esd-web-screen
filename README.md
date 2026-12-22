@@ -10,8 +10,8 @@
 | 项目结构 | `frontend/` + `backend/` 双工程，前端按 `features/` 功能模块、后端按 `modules/` 功能 + 三层 | 大屏状态多、弹窗多、实时流，组件化与分层最易演进 |
 | 前端 | Vite + React 18 + TypeScript | 类型安全、按模块拆分；原型 CSS 变量/面板/卡片/表格平移为 `styles/` 多文件 |
 | 后端 | Node 22 + Express + TypeScript，`routes → service → repository` | REST 规范清晰；控制器不写业务、服务层不依赖 HTTP 对象 |
-| 数据源 | 第三方接口是唯一数据源（`upstream/` 适配器），本地内存快照 + SSE 广播 | 图一实施图中现场设备已由第三方汇聚，本系统不重复采集、不双写 |
-| 数据库 | 第三方托管的库里只存**本系统自有元数据**：用户/角色、刷新令牌、控制审计、告警事件；`DB_DRIVER=mysql|memory` | 采样时序与**工艺参数**都由第三方负责，避免双写与双主源 |
+| 数据源 | 第三方是唯一数据源（`upstream/` 适配器：`http` 拉取 / `mqtt` 直连 Broker / `mock` 演示），本地内存快照 + SSE 广播 | 图一实施图中现场设备已由第三方汇聚，本系统不重复采集、不双写；`mqtt` 模式下按报文到达节奏自适应推送（0.5~3s） |
+| 数据库 | 第三方托管的库里只存**本系统自有数据**：用户/角色、刷新令牌、控制审计、告警事件、采样历史；`DB_DRIVER` 取 `mysql` 或 `memory` | 第三方 MQTT 只推实时值不存历史，采样历史由本系统降采样落库；工艺参数见下行，避免双主源 |
 | API | REST `/api/v1/*` + SSE `/api/v1/stream` | 读写语义清晰；大屏单向推送用 SSE 最轻，自带断线重连 |
 | 认证 | JWT access(15min，前端内存) + refresh(服务端存储、httpOnly Cookie，轮换)；`viewer`/`admin` 角色 | 大屏只读匿名，写操作与用户管理仅 admin；服务端每次回查库中用户状态 |
 | 交付 | Nginx 静态+反代容器 + Node API 容器，`docker compose up -d --build` | 第三方无需 Node 环境，只需域名指向 8080 端口 |
@@ -41,7 +41,7 @@
 
 **采集链路配置（新增）**：顶栏「🔗 链路配置」独立弹窗，对齐桌面工具「串口服务器配置」——每条链路可配 IP/端口/间隔ms/超时ms/模拟模式/启用链路，每条从站通道可配从站地址、厂区编码、点位名称、通道 ID 与独立阈值；支持「🏭 厂区管理」「＋ 添加链路」「＋ 添加从站通道」「测试连接」「撤销修改 / 保存设置」。弹窗固定在可视区域高度内、长列表只在内容区滚动，链路标题栏吸顶且常驻「＋ 添加从站」，100% 缩放即可看全所有链路与按钮。字段与 `ESD-CONFIG/screen-config.json` 兼容；默认种子（无第三方环境时）已收敛为**单链路 L1 / 6 个从站通道 / 5 个厂区**，通道 `deviceId` 与大屏实际展示的点位（`P01..P06`）一一对应，保证「链路配置」弹窗里的点位与大屏所见一致；现场接入时再按真实串口服务器补充链路。参数整份写回第三方接口，本系统不留本地「上一版」快照（回滚走第三方自己的版本历史）；`001/002` 的参数表保留为历史兼容占位，代码不再写入。独立阈值按 `deviceId` 覆盖全局阈值判级；本系统不直连串口服务器，配置仅作元数据。
 
-**必备功能**：每个点位风机工况用 GIF 动态体现（`frontend/src/assets/fan/fan-{run,stop,fault}.gif`，由 `tools/gen_fan_gifs.py` 生成），按后端 `fanStatus` 切换；每张卡片带「运行/停止」按钮，二次确认后 `POST /api/v1/fans/:id/command`，后端转发第三方、写审计、SSE 广播，全屏同步。
+**必备功能**：每个点位风机工况用内联 SVG 绘制（`frontend/src/features/fan-control/FanIcon.tsx`，三态：运行旋转 / 待机静止 / 故障红闪，纯代码不依赖图片资源，内网离线也清晰），按后端 `fanStatus` 切换；每张卡片带「运行/停止」按钮，二次确认后 `POST /api/v1/fans/:id/command`，后端转发第三方、写审计、SSE 广播，全屏同步（未接网关前用 `SHOW_FAN_CONTROL` 关掉整条控制条）。
 
 ## 三、目录结构
 
@@ -52,7 +52,8 @@ esd-web-screen/
 ├─ deploy/
 │  ├─ frontend.Dockerfile      # 多阶段：npm build → nginx
 │  └─ nginx.conf               # 静态托管 / 反代 / 安全头 / 限流 / SSE 关闭缓冲；反代目标为 ${API_UPSTREAM} 模板
-├─ tools/gen_fan_gifs.py       # 三态风机 GIF 生成器（纯标准库）
+├─ tools/gen_fan_gifs.py       # 早期三态风机 GIF 生成器（现已改为内联 SVG 的 FanIcon，脚本仅留档）
+├─ scripts/kill-dev-ports.ps1  # 启动脚本前置清理：只结束属于本仓库的残留 node/cmd 进程
 ├─ docs/
 │  ├─ ARCHITECTURE.md          # 整体规划与架构决策
 │  ├─ API.md                   # REST 规范 / 错误结构 / SSE / 第三方接口契约
@@ -67,8 +68,7 @@ esd-web-screen/
 │  ├─ core/                    # format.ts / useSnapshot.ts
 │  ├─ types/domain.ts          # 与后端共享语义的领域类型
 │  ├─ styles/                  # tokens/base/layout/card/modal/links/users/detail/animation（原型视觉基线）
-│  ├─ assets/fan/              # 三态 GIF
-│  └─ features/                # header / legend / overview / point-cards / fan-control /
+│  └─ features/                # header / overview / point-cards / fan-control(FanIcon 内联 SVG) /
 │                              # realtime-table / offline-table / config-modal / link-config /
 │                              # point-detail(Gauge/TrendChart/PointDetailModal) / users / alerts
 └─ backend/src/
@@ -76,9 +76,9 @@ esd-web-screen/
    ├─ errors/ · middleware/    # 类型化错误、全局处理、requestId、鉴权、边界校验、限流
    ├─ shared/                  # logger(JSON) / response(统一信封) / types / context(依赖注入)
    ├─ db/                      # store 接口 + mysql / memory 实现 + 幂等迁移 SQL(001~004，MySQL 方言)
-   ├─ upstream/                # 第三方接口适配器（http / mock）+ 字段归一化 + ParamGateway + relayFrame + poller
+   ├─ upstream/                # 适配器（http / mock / mqtt）+ 报文日志(rawLog) + 字段归一化 + ParamGateway + relayFrame + poller + 采集节奏
    ├─ realtime/                # EventBus(SSE) / SnapshotStore 内存快照 / TrendBuffer 趋势缓存 / SnapshotService 业务编排
-   ├─ modules/                 # auth / users / points / fans / links / config / events / stream / health
+   ├─ modules/                 # auth / users / points / fans / links / config / events / stream / health / diagnostics
    └─ app.ts · index.ts        # 装配 / 启动 / 优雅停机
 ```
 
@@ -108,13 +108,25 @@ Windows 开发机的 Docker Desktop 安装、环境变量最小集、`npm.ps1` �
 
 注意事项：
 
-1. **两个脚本不要同时开**。都要占用 3000（后端）和 5173（前端），先开的那个不会被自动顶掉，后开的会因端口冲突失败。`dev-start-mqtt.bat` 启动前会检查 3000 是否被占用，被 mock 版占着时会提示先关掉 `ESD-Backend-3000` 窗口。
+1. **两个脚本不要同时开**，但已不再需要手工关窗口：两个脚本启动前都会先跑 `scripts/kill-dev-ports.ps1`，把**属于本仓库**的残留 `node`/`cmd`（含上次遗留的 `ESD-Backend-3000`、`ESD-Frontend-5173` 空窗口）清掉；端口被本项目后端占用时 `dev-start-mqtt.bat` 会先试 `/api/v1/health`，通就**复用**该后端、只起前端。只有 3000 被**非本项目**程序占用时才报冲突并提示 `taskkill /PID <pid> /F`；清理脚本对不属于本仓库的进程只报告、不动手。
 2. 切换数据源 = 关掉旧的两个窗口，再双击另一个脚本。**光刷新浏览器页面不会切换数据源**——数据源是后端进程启动时定的。
 3. `dev-start-mqtt.bat` 读 `backend\.env.live`（已被 `.gitignore` 的 `.env.*` 规则忽略，不会进版本库）。第一次用请把 `backend\mqtt-live.env.example` 复制成 `backend\.env.live` 并填 Broker 地址 / 账号 / 口令。后端**不加载 `.env` 文件**，只认进程环境变量，所以实机参数只能通过这个脚本（或自己 `set` 后再 `npm run dev`）注入，直接改 `backend\.env` 对 `npm run dev` 无效。
 4. 启动前端必须用 `npm run dev`。写成 `npx run dev` 会报 `npm error could not determine executable to run`——`npx` 会把 `run` 当成包名去找。
 5. 验证数据源：`curl http://localhost:3000/api/v1/ready`，看 `upstream` 是 `mock` 还是 `mqtt`，`upstreamDetail.connected` 应为 `true`；连不通时 `snapshot.overview.networkStatus` 会显示「MQTT 连接中断，正在重连」。
-6. **`.bat` 里的注释只写英文/ASCII**。UTF-8 中文注释在部分代码页下会被 cmd 按字节切碎，出现 `'xxx' 不是内部或外部命令` 之类报错，严重时后续 `set` 变量没生效导致后端起不来（`_run-live-backend.bat` 就是踩过这个坑改回来的）。
+6. **`.bat` 文件必须整份纯 ASCII（不用中文）+ CRLF 行尾**。cmd 按块读批处理时会在 UTF-8 多字节字符边界错位切行，中文注释会让双击后满屏 `'xxx' 不是内部或外部命令`，严重时后续 `set` 没生效导致后端起不来。两个启动器现已全部改为英文提示（`_run-live-backend.bat` 当年就是踩这个坑改的）；改这两个脚本时保持英文。
 7. 采集节奏、推送周期与本次多机接入的改动，见 `docs\采集节奏与推送方案-v1.md`；回归自检：`cd backend && npm run test:mqtt && npm run test:alarm && npm run test:sse`。
+8. 想事后追查「第三方当时到底发了什么」，见下节《MQTT 原始报文日志》。
+
+### MQTT 原始报文日志（开发 / 现场溯源）
+
+`UPSTREAM_MODE=mqtt` 时，后端会把**收发的原始报文**逐条追加写入 `backend/data/mqtt-raw.log`（生产在 `/app/data/mqtt-raw.log`，与数据卷同目录，容器重启不丢）：
+
+- JSONL 一行一条：`{ts, dir, topic, qos, retain, msgType, bytes, payload}`；`dir=in` 收、`out` 发、`sys` 记录 connect / subscribe / reconnect / close / error，和报文排在同一条时间线
+- **先落盘再解析**：不是 JSON、`msgType` 不认识也留原始字节；二进制转 base64 并带 `encoding:"base64"`
+- 批量刷盘（300ms 或 64KB），写盘跟不上只丢弃并计数，不影响采集节奏；单文件 20MB 轮转为 `.1…5`，单条超 4096 字节截断并标 `truncated`
+- 开关 `MQTT_RAW_LOG`：`auto`（默认，开发开、生产关）/ `on` / `off`；现场需要取证时改成 `on` 重启即可
+- 不登服务器回看：`GET /api/v1/diagnostics/mqtt-raw?lines=200`（仅管理员，只读文件尾部 256KB）
+- 细节与自检（`npm run test:rawlog`）见 `backend/README.md` 第 7.6 节
 
 ### 用模拟数据预览大屏效果（不接设备也能演示）
 

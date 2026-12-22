@@ -190,7 +190,7 @@ Base：`/api/v1`。成功响应 `{ "code":0, "message":"ok", "data":..., "reques
 | 401 | `UNAUTHORIZED` | 未登录/令牌失效/刷新令牌失效/账号被停用或改密 |
 | 403 | `FORBIDDEN` | `viewer` 调用写接口或用户管理；`UPSTREAM_PARAMS_WRITE=readonly` 时编辑配置 |
 | 404 | `NOT_FOUND` | 点位、链路或路由不存在 |
-| 409 | `CONFLICT` | 点位风机已停用、第三方拒绝命令、暂无可恢复的上一版配置 |
+| 409 | `CONFLICT` | 点位风机已停用、第三方拒绝控制命令、切换继电器配置前安全停机被拒、用户名重复、不允许删除/降级最后一名管理员 |
 | 429 | `RATE_LIMITED` | 触发限流 |
 | 502 | `UPSTREAM_ERROR` | 第三方控制/数据接口不可达 |
 | 500 | `INTERNAL_ERROR` | 未知内部错误（只给通用文案，堆栈只进日志） |
