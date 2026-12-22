@@ -31,17 +31,31 @@ if not defined MQTT_QOS set "MQTT_QOS=1"
 echo     数据源 %UPSTREAM_MODE% / Broker %MQTT_URL% / 机器 %MQTT_MACHINE_ID% / QoS %MQTT_QOS%
 
 echo.
-echo [2/4] 检查 3000 端口是否已被占用
+echo [2/4] 检查 3000 端口
+set "REUSE_BE=0"
 netstat -ano | findstr /R /C:":3000 .*LISTENING" >nul
 if errorlevel 1 goto :port_ok
-echo     [冲突] 3000 端口已被占用，通常是上一次的 ESD-Backend-3000 窗口还在跑
-echo     请先关闭该后端窗口（或结束占用进程），再重新双击本文件
+set "REUSE_BE=1"
+set "BUSY_PID="
+for /f "tokens=5" %%P in ('netstat -ano ^| findstr /R /C:":3000 .*LISTENING"') do set "BUSY_PID=%%P"
+echo     3000 已被占用（PID %BUSY_PID%），先看是不是本项目后端
+curl.exe -s -m 3 http://127.0.0.1:3000/api/v1/health >nul 2>nul
+if errorlevel 1 goto :port_conflict
+echo     健康检查通过：复用已在运行的后端，只启动前端并打开页面
+goto :check_done
+
+:port_conflict
+echo     [冲突] 该端口没有应答 /api/v1/health，说明不是本项目后端
+echo     结束占用进程后重新双击本文件，或换端口：set PORT=3001
+echo        taskkill /PID %BUSY_PID% /F
 echo.
 pause
 exit /b 1
 
 :port_ok
 echo     3000 端口空闲
+
+:check_done
 
 echo.
 echo [3/4] 以实机 MQTT 模式启动前后端（窗口名同上）

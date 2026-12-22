@@ -8,7 +8,8 @@ rem  静电监控网页大屏 · 本地开发一键启动（双击本文件即�
 rem  后端 mock 数据源 + 内存库，不触碰任何真实设备；前端 Vite 热更新
 rem  启动后访问  http://localhost:5173
 rem  生产部署请用 Docker，见 docs/DEPLOY.md；本脚本仅供本机开发调试
-rem  注：本文件刻意用 goto 扁平结构，不用跨行括号块，兼容 LF 行尾
+rem  注：本文件刻意用 goto 扁平结构，不用跨行括号块；行尾必须是 CRLF
+rem      （UTF-8 + LF 会让 cmd 逐字节错位切行，双击后只报一片「不是内部或外部命令」）
 rem =====================================================================
 
 cd /d "%~dp0"
@@ -64,12 +65,29 @@ echo     前端依赖已就绪
 
 echo.
 echo [3/4] 启动后端（窗口名 ESD-Backend-3000）
+netstat -ano | findstr /R /C:":3000 .*LISTENING" >nul
+if errorlevel 1 goto :be_start
+echo     3000 已被占用，复用已在运行的后端（不再重复启动，避免抢端口）
+curl.exe -s -m 3 http://127.0.0.1:3000/api/v1/health >nul 2>nul
+if errorlevel 1 echo     [注意] 占用方未应答 /api/v1/health，可能不是本项目后端，页面报错时请先关掉占用窗口
+goto :be_done
+
+:be_start
 cd /d "%ROOT%\backend"
 start "ESD-Backend-3000" cmd /k "call npm.cmd run dev"
 
+:be_done
 echo [4/4] 启动前端（窗口名 ESD-Frontend-5173）
+netstat -ano | findstr /R /C:":5173 .*LISTENING" >nul
+if errorlevel 1 goto :fe_start
+echo     5173 已被占用，复用已在运行的前端
+goto :fe_done
+
+:fe_start
 cd /d "%ROOT%\frontend"
 start "ESD-Frontend-5173" cmd /k "call npm.cmd run dev"
+
+:fe_done
 
 echo     等待前端编译就绪...
 timeout /t 6 /nobreak >nul
