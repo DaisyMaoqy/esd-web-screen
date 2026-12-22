@@ -4,9 +4,17 @@
 .card:hover{border-color:rgba(120,220,255,.85);box-shadow:inset 0 0 44px rgba(20,110,190,.32)}
 .card::before{content:"";position:absolute;top:0;left:0;width:34px;height:2px;background:var(--line-bright)}
 .card::after{content:"";position:absolute;bottom:0;right:14px;width:34px;height:2px;background:var(--line-bright)}
-.card-tag{position:absolute;top:9px;left:clamp(12px,1.2vw,22px);font-size:clamp(10px,.72vw,12px);letter-spacing:1px;color:var(--muted)}
+/* 卡片头部身份行：序号 ｜ 链路 ｜ 点位 ｜ 设备，等宽排布、窄屏省略设备号 */
+.card-tag{position:absolute;top:9px;left:clamp(12px,1.2vw,22px);right:clamp(12px,1.2vw,22px);display:flex;align-items:center;gap:clamp(8px,1vw,16px);font-size:clamp(10px,.72vw,12px);letter-spacing:1px;color:var(--muted);white-space:nowrap;overflow:hidden}
 .card-tag b{color:var(--cyan);font-weight:500;font-family:Consolas,monospace}
-.card-id{position:absolute;bottom:6px;left:clamp(12px,1.2vw,22px);font-family:Consolas,monospace;font-size:var(--fs-micro);letter-spacing:2px;color:var(--text-dim)}
+.card-tag b::after{content:"/";margin-left:clamp(8px,1vw,16px);color:rgba(120,200,255,.35)}
+.card-tag .tag-field{display:inline-flex;align-items:baseline;gap:4px;min-width:0;flex:0 0 auto}
+.card-tag .tag-field i{font-style:normal;color:var(--text-dim);font-size:.92em;letter-spacing:0}
+.card-tag .tag-field em{font-style:normal;color:var(--text);font-family:Consolas,"Microsoft YaHei",monospace;overflow:hidden;text-overflow:ellipsis}
+/* 设备编号最长，空间不够时只让它省略，链路/点位始终完整可读 */
+.card-tag .tag-code{flex:0 1 auto}
+.card-tag .tag-code em{display:block;white-space:nowrap;max-width:100%}
+.card-tag .tag-code em{color:var(--text-dim);letter-spacing:1px}
 .card.alert-2{border-color:rgba(255,138,43,.6)}
 .card.alert-3{border-color:rgba(255,74,85,.65);box-shadow:inset 0 0 40px rgba(150,30,45,.25)}
 /* ④ 键盘焦点：clip-path 会裁掉裸 outline，改用合并式 inset 环并保留原辉光；置于所有 .card.* 之后 */
