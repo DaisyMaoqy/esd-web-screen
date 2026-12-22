@@ -82,4 +82,10 @@ export interface UpstreamClient {
   onData?(cb: () => void): () => void;
   /** 可选：实时拓扑（实时链路 / 厂区 / 继电器 IO 状态，仅 mqtt 实现，挂在快照的 topology） */
   liveTopology?(): LiveTopology;
+  /**
+   * 可选：把一条采样写进历史缓冲（仅推模式实现）。
+   * 真实采集由适配器自己写入；演示/模拟点位没有真实报文，由 SnapshotService 每帧补写，
+   * 否则模拟点位点开「历史回放」永远是空的。
+   */
+  recordHistory?(pointId: string, row: HistoryRow): void;
 }

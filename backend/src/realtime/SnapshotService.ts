@@ -258,6 +258,21 @@ export class SnapshotService {
       // 点位详情的实时趋势与统计：仅内存缓存第三方快照，不落库、不形成第二数据源
       this.trend.append(points, ts);
       this.trend.prune(points.map(p => p.id));
+      /**
+       * 模拟点位的「历史回放」：模拟值由剧本生成，不走真实报文，
+       * 适配器的历史环形缓冲里自然没有它们，所以这里每帧把显示值补写一条，
+       * 否则点开历史回放永远是「该时间范围内暂无历史采样数据」。
+       * 已经被演示值顶替的真实点位不补写，避免和真实报文重复记两份。
+       */
+      if (this.upstream.recordHistory) {
+        for (const p of points) {
+          if (!p.simulated || realIds.has(p.id)) continue;
+          this.upstream.recordHistory(p.id, {
+            t: ts, v: p.fieldV, level: p.level,
+            temperature: p.temperature, humidity: p.humidity,
+          });
+        }
+      }
       // 等级状态机随点位增删回收，避免长时间运行时对已下线点位残留状态
       if (this.levelState.size > points.length + 32) {
         const keep = new Set(points.map(p => p.id));

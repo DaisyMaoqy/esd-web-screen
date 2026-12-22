@@ -414,16 +414,13 @@ export class MqttUpstreamClient implements UpstreamClient {
 
     // 历史回放：第三方不存历史，这里自攒环形缓冲（重启即清）
     if (Number.isFinite(fieldV) && online) {
-      const arr = this.history.get(id) ?? [];
-      arr.push({
+      this.recordHistory(id, {
         t: point.updatedAt,
         v: point.fieldV,
         level: grade(point.fieldV, this.params.global.levels),
         temperature: point.temperature,
         humidity: point.humidity,
       });
-      if (arr.length > env.MQTT_HISTORY_MAX) arr.splice(0, arr.length - env.MQTT_HISTORY_MAX);
-      this.history.set(id, arr);
     }
     // 通知 Poller：有新数据，按当前推送窗口合并后刷新一轮
     this.emitData();
@@ -656,6 +653,18 @@ export class MqttUpstreamClient implements UpstreamClient {
       },
       fanStatusAuthoritative: true,
     };
+  }
+
+  /**
+   * 写一条历史采样（真实报文与模拟点位共用同一环形缓冲）。
+   * 缓冲按点位分桶、有上限 MQTT_HISTORY_MAX，超了从最旧的丢。
+   */
+  recordHistory(pointId: string, row: HistoryRow): void {
+    if (!pointId || !Number.isFinite(row.v)) return;
+    const arr = this.history.get(pointId) ?? [];
+    arr.push(row);
+    if (arr.length > env.MQTT_HISTORY_MAX) arr.splice(0, arr.length - env.MQTT_HISTORY_MAX);
+    this.history.set(pointId, arr);
   }
 
   /** 历史回放：读自进程内环形缓冲（第三方 MQTT 无落库），重启清空 */

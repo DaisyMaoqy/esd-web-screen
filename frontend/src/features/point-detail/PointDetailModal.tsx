@@ -24,6 +24,13 @@ const localInput = (d: Date): string => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
+/** 历史记录时间统一按本机时区显示（后端存的是 UTC ISO 串，直接截断会少 8 小时） */
+const fmtDateTime = (t: string): string => {
+  const d = new Date(t);
+  if (Number.isNaN(d.getTime())) return t.replace('T', ' ').slice(0, 19);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
 const isoOf = (s: string): string => {
   const d = new Date(s);
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();
@@ -112,7 +119,7 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
     try {
       const h = await api.getPointHistory(pointId, fi, ti);
       setHist(h);
-      if (!h.rows.length) setHistError('该时间范围内暂无历史采样数据');
+      if (!h.rows.length) setHistError('该时间范围内暂无历史采样数据（历史为服务端运行期缓冲，重启后从当前时刻起重新累积）');
       else if (h.truncated) onNotify('历史数据已达单次返回上限，请缩小时间范围分段查询');
     } catch (e) { setHistError(friendlyError(e)); setHist(null); }
     finally { setLoading(false); }
@@ -224,7 +231,7 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
                         <tr key={`${r.t}-${i}`} className={active ? 'row-active' : ''}
                           ref={active ? el => el?.scrollIntoView({ block: 'nearest' }) : undefined}>
                           <td>{gi + 1}</td>
-                          <td>{r.t.replace('T', ' ').slice(0, 19)}</td>
+                          <td>{fmtDateTime(r.t)}</td>
                           <td style={{ color: GAUGE_LEVEL_COLOR[r.level] }}>{r.v > 0 ? '+' : ''}{r.v.toFixed(1)}</td>
                           <td>{LVN[r.level]}</td>
                           <td>{r.temperature == null ? '--' : `${r.temperature.toFixed(1)}℃`}</td>
