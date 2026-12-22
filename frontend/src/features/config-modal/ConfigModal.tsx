@@ -3,6 +3,7 @@ import { api, friendlyError } from '../../api/client.js';
 import type { FanConfig, FanConfigInput, GlobalConfig, RelayTestResult, ScreenSnapshot } from '../../types/domain.js';
 import { ParamStateHint } from './ParamStateHint.js';
 import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
+import { alarmSound, type SoundLevel } from '../alarm-sound/alarmSound.js';
 
 interface Props {
   open: boolean;
@@ -111,19 +112,17 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
       const saved = await api.saveFanConfig(selectedId, isLivePoint ? { ...draft, relay: keepRelay } : draft);
       setFanConfigs(list => [...list.filter(c => c.pointId !== saved.pointId), saved]);
       onNotify('配置已保存并立即生效（无需重启）');
+      // 让大屏的报警声立刻按新开关生效，不用等下一轮轮询
+      window.dispatchEvent(new Event('esd:config-saved'));
       onClose();
     } catch (e) { setError(friendlyError(e)); }
     finally { setSaving(false); }
   };
 
+  /** 试听：按当前勾选的最高等级播一轮，和大屏实际报警音完全一致 */
   const tryBeep = () => {
-    try {
-      const ctx = new AudioContext();
-      const osc = ctx.createOscillator(); const gain = ctx.createGain();
-      osc.frequency.value = 880; gain.gain.value = 0.06;
-      osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.18);
-      setTimeout(() => void ctx.close(), 400);
-    } catch { /* 浏览器未解锁音频时忽略 */ }
+    const lv: SoundLevel = globalCfg.buzzer.lv3 ? 3 : globalCfg.buzzer.lv2 ? 2 : 1;
+    void alarmSound.unlock().then(ok => { if (ok) alarmSound.play(lv); });
   };
 
   const point = snapshot?.points.find(p => p.id === selectedId);

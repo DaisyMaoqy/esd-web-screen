@@ -15,6 +15,10 @@
 .h-right{display:flex;align-items:center;gap:8px;z-index:2;font-size:var(--fs-xs);letter-spacing:1px;color:var(--muted)}
 .top-btn{background:rgba(10,40,75,.7);border:1px solid var(--line-2);border-radius:var(--r-sm);color:var(--cyan);font-size:var(--fs-sm);padding:var(--sp-1) var(--sp-3);cursor:pointer;clip-path:polygon(0 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%)}
 .top-btn:hover{background:rgba(30,90,150,.8)}
+/* 报警声开关：静音时压暗，正在响时轻微呼吸提示 */
+.sound-btn.muted{color:var(--muted);border-color:rgba(var(--line-legacy),.45)}
+.sound-btn.muted:hover{color:var(--cyan)}
+.sound-btn:not(.muted){border-color:rgba(var(--ok-rgb),.55);color:var(--ok)}
 .live-dot{width:7px;height:7px;border-radius:50%;background:#43e0a0;box-shadow:0 0 10px #43e0a0;animation:blink 2s infinite}
 .live-dot.dot-off{background:var(--red);box-shadow:0 0 10px var(--red)}
 

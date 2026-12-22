@@ -14,6 +14,7 @@ import { UserManageModal } from './features/users/UserManageModal.js';
 import { Alerts } from './features/alerts/Alerts.js';
 import { AlarmRecordsModal } from './features/alerts/AlarmRecordsModal.js';
 import { PointDetailModal } from './features/point-detail/PointDetailModal.js';
+import { useAlarmSound } from './features/alarm-sound/useAlarmSound.js';
 
 /** 版面与原型《静电监控系统大屏(1).html》一致：顶栏 / 图例 / 左概况+六卡片 / 底部双表 */
 export default function App() {
@@ -26,6 +27,8 @@ export default function App() {
   const [alarmsOpen, setAlarmsOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [detailPointId, setDetailPointId] = useState<string | null>(null);
+  // 报警声：不同等级发不同音色/节奏，可静音，尊重配置里的声音提醒开关
+  const sound = useAlarmSound(snapshot, lastAlarm);
 
   useEffect(() => {
     const off = onAuthChange((t, r) => { setAuthed(Boolean(t)); setRole(r); });
@@ -46,7 +49,8 @@ export default function App() {
       <Header snapshot={snapshot} conn={conn} authed={authed} role={role}
         onOpenConfig={() => setConfigOpen(true)} onOpenLinks={() => setLinksOpen(true)}
         onOpenUsers={() => setUsersOpen(true)} onOpenAlarms={() => setAlarmsOpen(true)}
-        onOpenLogin={() => setLoginOpen(true)} onLogout={() => void logout()} />
+        onOpenLogin={() => setLoginOpen(true)} onLogout={() => void logout()}
+        soundOn={!sound.muted} soundReady={sound.ready} onToggleSound={sound.toggle} />
       <div className="main">
         <OverviewPanel overview={snapshot?.overview} />
         <PointCards snapshot={snapshot} authed={isAdmin} onNeedLogin={() => setLoginOpen(true)}
