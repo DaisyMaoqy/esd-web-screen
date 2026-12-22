@@ -42,8 +42,11 @@ async function main(): Promise<void> {
   const poller = new Poller(
     () => snapshotService.refresh(),
     s => ctx.fanService.evaluateAuto(s),
+    () => snapshotService.pushIntervalMs,
   );
   poller.start();
+  // 推模式：收到新传感器报文就唤醒一轮（窗口内多次报文合并，频率由采集节奏决定）
+  upstream.onData?.(() => poller.wake());
 
   let shuttingDown = false;
   const shutdown = (signal: string): void => {

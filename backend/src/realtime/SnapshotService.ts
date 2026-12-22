@@ -6,6 +6,7 @@ import type { SnapshotStore } from './SnapshotStore.js';
 import type { TrendBuffer } from './TrendBuffer.js';
 import { logger } from '../shared/logger.js';
 import { env } from '../config/env.js';
+import { CadenceController } from './CadenceController.js';
 import type { AlarmLevel, FanStatus, LevelConfig, PointSnapshot, ScreenSnapshot } from '../shared/types.js';
 
 const LEVEL_LABEL = ['无', '一级', '二级', '三级'];
@@ -24,13 +25,20 @@ export function gradeByVoltage(v: number, levels: { level1: number; level2: numb
 export class SnapshotService {
   private activeAlarms = new Map<string, string>(); // pointId -> eventId
   private ticking = false;
+  /** 采集节奏 → 推送周期（按实测采集间隔自适应，档位带滞回） */
+  private readonly cadence = new CadenceController();
   /** 每个点位的等级状态机（滞回 + 连续帧计数），防止单帧尖峰刷告警 */
   private readonly levelState = new Map<string, { level: AlarmLevel; cand: AlarmLevel; frames: number }>();
 
   /** 告警回差带：降档要跌破下边界 ×(1-5%) 才算，抵消传感器读数的正常波动 */
   private static readonly HYST = 0.05;
-  /** 换档需要连续成立的帧数：与推送周期同量级，既能滤毛刺又不至于迟钝 */
+  /** 换档需要连续成立的帧数：500ms 档约 1.5s，既能滤毛刺又不至于迟钝 */
   private static readonly MIN_FRAMES = 3;
+
+  /** 当前推送周期（Poller 据此重挂定时器；mock/http 拉模式没有实测值 → 回落 env 轮询间隔） */
+  get pushIntervalMs(): number {
+    return this.cadence.hasSample ? this.cadence.intervalMs : env.UPSTREAM_POLL_INTERVAL_MS;
+  }
 
   constructor(
     private readonly upstream: UpstreamClient,
@@ -130,6 +138,9 @@ export class SnapshotService {
         }
       }
       const ts = new Date().toISOString();
+      // 采集节奏：按实测最快传感器间隔决定本帧推送周期（档位带滞回，避免抖动）
+      const sample = this.upstream.diagnostics?.().sample;
+      const pushMs = this.cadence.update(sample?.minIntervalMs ?? null, points.length);
       // 点位详情的实时趋势与统计：仅内存缓存第三方快照，不落库、不形成第二数据源
       this.trend.append(points, ts);
       this.trend.prune(points.map(p => p.id));
@@ -145,7 +156,7 @@ export class SnapshotService {
       const normalPoints = points.filter(p => p.online && p.level === 0).length;
       const lv = [0, 0, 0, 0];
       for (const p of points) lv[p.level]++;
-      let peakV = this.trend.peakAbs(120_000, env.UPSTREAM_POLL_INTERVAL_MS);
+      let peakV = this.trend.peakAbs(120_000, pushMs);
       for (const p of points) if (p.online) peakV = Math.max(peakV, Math.abs(p.fieldV));
       const snapshot: ScreenSnapshot = {
         ts,
@@ -160,8 +171,14 @@ export class SnapshotService {
           // 峰值向上取整：四舍五入可能得到比真实采样更小的整数，与「峰值≥当前最大|静电压|」矛盾
           peakV: Math.ceil(peakV),
           pending: raw.overview?.pending ?? points.filter(p => p.level >= 2 || p.fanStatus === 'fault').length,
-          refreshSeconds: Math.round(env.UPSTREAM_POLL_INTERVAL_MS / 1000),
+          refreshSeconds: Math.round(pushMs / 1000),
           networkStatus: raw.overview?.networkStatus ?? '监测网络运行正常',
+          // 设备采集速度：来自 MQTT 适配器对 SensorData 到达节奏的实测（多采集程序时给区间）
+          dataIntervalMs: sample?.intervalMs ?? null,
+          dataIntervalMaxMs: sample?.maxIntervalMs ?? null,
+          cadenceSources: sample?.machines?.length ?? 0,
+          // 大屏推送周期（自适应）：前端按它做合并渲染，避免写死
+          pushIntervalMs: pushMs,
         },
         points,
         // 与卡片/点位详情同源判级：readings.point 是点位显示名（非 deviceId）。

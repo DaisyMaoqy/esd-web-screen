@@ -35,6 +35,18 @@ export function OverviewPanel({ overview }: Props) {
   const total = o?.totalPoints ?? 0;
   const onlineRateText = o && total > 0 ? `${o.onlineRate.toFixed(2)}%` : '--';
   const normalRateText = o && o.onlinePoints > 0 ? `${o.normalRate.toFixed(2)}%` : '--';
+  // 设备采集速度：后端按传感器报文节奏实测，上位机改「读取速度」后自动跟随。
+  // 多采集程序时按「主值 + 台数 + 跨档区间」显示。
+  const fast = o?.dataIntervalMs ?? null;
+  const slow = o?.dataIntervalMaxMs ?? fast;
+  const sources = o?.cadenceSources ?? 0;
+  const hzText = (ms: number) => `${(1000 / ms).toFixed(1)} Hz`;
+  let cadenceText = '--';
+  if (fast && fast > 0) {
+    const sameBand = !slow || Math.abs(slow - fast) / fast < 0.5; // 相差不到半档就按同速显示
+    cadenceText = sameBand ? `${fast} ms · ${hzText(fast)}` : `${fast}–${slow} ms`;
+    if (sources > 1) cadenceText += ` · ${sources} 台`;
+  }
   return (
     <div className="side">
       <div className="panel side-panel">
@@ -53,6 +65,8 @@ export function OverviewPanel({ overview }: Props) {
             <div className="gls-line"><span className="gls-lbl">在线点位正常率</span>
               <div className="gls-bar"><span style={{ width: `${o?.normalRate ?? 0}%` }} /></div>
               <span className="gls-val">{normalRateText}</span></div>
+            <div className="gls-cadence"><span className="gls-lbl">设备采集速度</span>
+              <span className="gls-val">{cadenceText}</span></div>
           </div>
         </div>
       </div>
