@@ -89,6 +89,8 @@ const schema = z.object({
   MQTT_VOLTAGE_SCALE: z.coerce.number().default(1),
   /** 工艺参数落盘文件名（相对 DATA_DIR，也可写绝对路径）；MQTT 模式无参数接口，本地即权威源 */
   MQTT_PARAMS_FILE: z.string().default('mqtt-params.json'),
+  /** 「恢复上一版」用的上一版参数快照（相对 DATA_DIR，也可写绝对路径）；重启后仍可恢复 */
+  PARAMS_PREVIOUS_FILE: z.string().default('params-previous.json'),
   /** 一个点位超过该时长没有 SensorData 就判离线（ms） */
   MQTT_ONLINE_TIMEOUT_MS: z.coerce.number().int().min(5000).default(30000),
   /** AnalogIoState 每 200ms 上报，超过该时长没有新帧视为 IO 状态未知（ms） */

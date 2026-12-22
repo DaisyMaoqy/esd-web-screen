@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
 import { env } from '../config/env.js';
 import { defaultUpstreamParams } from '../db/store.js';
 import { conflict, forbidden, upstreamError } from '../errors/AppError.js';
@@ -13,14 +15,43 @@ import type { UpstreamClient } from './UpstreamClient.js';
  */
 export class ParamGateway {
   private cache: UpstreamParams | null = null;
-  /** 本次进程内上一版参数，供「恢复上一版」写回第三方（第三方若有版本接口可改为调用它） */
+  /** 上一版参数，供「恢复上一版」写回；落盘到 DATA_DIR，重启后仍可恢复（原先只在进程内存里） */
   private previous: UpstreamParams | null = null;
+  private readonly previousFile = isAbsolute(env.PARAMS_PREVIOUS_FILE)
+    ? env.PARAMS_PREVIOUS_FILE
+    : join(env.DATA_DIR, env.PARAMS_PREVIOUS_FILE);
   private source: ParamSource = 'seed';
   private fetchedAt = 0;
   private stale = false;
   private inflight: Promise<UpstreamParams> | null = null;
 
-  constructor(private readonly upstream: UpstreamClient) {}
+  constructor(private readonly upstream: UpstreamClient) {
+    this.loadPrevious();
+  }
+
+  /** 启动时读回上一版快照；文件缺失/损坏只告警，不影响启动 */
+  private loadPrevious(): void {
+    try {
+      if (!existsSync(this.previousFile)) return;
+      const p = JSON.parse(readFileSync(this.previousFile, 'utf8')) as UpstreamParams;
+      if (p && Array.isArray(p.links) && p.global) this.previous = p;
+      logger.info('params_previous_loaded', { file: this.previousFile, version: this.previous?.version });
+    } catch (err) {
+      logger.warn('params_previous_load_failed', { message: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  private persistPrevious(p: UpstreamParams | null): void {
+    try {
+      if (!p) return;
+      mkdirSync(dirname(this.previousFile), { recursive: true });
+      const tmp = `${this.previousFile}.tmp`;
+      writeFileSync(tmp, JSON.stringify(p, null, 2), 'utf8');
+      renameSync(tmp, this.previousFile);
+    } catch (err) {
+      logger.warn('params_previous_persist_failed', { message: err instanceof Error ? err.message : String(err) });
+    }
+  }
 
   /** force=true 跳过 TTL（写前、保存后即时生效时用） */
   async get(force = false): Promise<UpstreamParams> {
@@ -81,6 +112,7 @@ export class ParamGateway {
     const result = await this.upstream.saveParams(next);
     if (!result.accepted) throw upstreamError(`第三方拒绝保存参数：${result.message}`);
     this.previous = current;
+    this.persistPrevious(this.previous);
     this.cache = next; this.source = 'upstream'; this.stale = false; this.fetchedAt = Date.now();
     logger.info('params_saved_to_upstream', {
       version: next.version, links: next.links.length, fans: next.fans.length,
@@ -94,7 +126,7 @@ export class ParamGateway {
     if (!env.paramsWritable) {
       throw forbidden('第三方参数接口为只读（UPSTREAM_PARAMS_WRITE=readonly），无法恢复配置');
     }
-    if (!this.previous) throw conflict('暂无可恢复的上一版配置（本次运行至少保存过一次）');
+    if (!this.previous) throw conflict('暂无可恢复的上一版配置（保存过一次后才会记录上一版）');
     const current = await this.get(true);
     if (this.stale) throw upstreamError('第三方参数接口不可用，已阻止基于缓存的恢复操作');
     const next: UpstreamParams = {
@@ -105,6 +137,7 @@ export class ParamGateway {
     const result = await this.upstream.saveParams(next);
     if (!result.accepted) throw upstreamError(`第三方拒绝恢复参数：${result.message}`);
     this.previous = current;
+    this.persistPrevious(this.previous);
     this.cache = next; this.source = 'upstream'; this.stale = false; this.fetchedAt = Date.now();
     logger.info('params_restored_to_upstream', { version: next.version });
     return structuredClone(next);
