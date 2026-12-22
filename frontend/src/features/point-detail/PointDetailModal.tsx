@@ -53,6 +53,13 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
   const idParts = (pointId ?? '').split(':');
   const machineId = point?.machineId ?? (idParts.length > 1 ? idParts[0] : '');
   const deviceNo = point?.code || (idParts.length > 1 ? idParts.slice(1).join(':') : (pointId ?? ''));
+  // 链路（串口服务器 IP:端口）与厂区（lineId，如 L1）是两个概念：链路从实时拓扑里按点位反查
+  const linkId = (() => {
+    for (const l of snapshot?.topology?.links ?? []) {
+      if (l.sensors.some(s => s.id === pointId)) return l.linkId;
+    }
+    return '';
+  })();
 
   useEffect(() => {
     if (!pointId) return;
@@ -134,9 +141,10 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
         <div className="modal-head">
           <div>
             <div className="modal-title">点位详情 · {point?.name || point?.code || pointId}</div>
-            {/* 副标题按字段拆开：机器 / 设备编号 / 厂区，各出现一次，不再打印复合主键导致编号重复 */}
+            {/* 副标题按字段拆开：机器 / 设备编号 / 厂区 / 链路，各出现一次，不再打印复合主键导致编号重复 */}
             <div className="modal-sub">
               {machineId ? `机器 ${machineId} · ` : ''}设备 {deviceNo || '--'} · 厂区 {point?.area ?? '--'}
+              {linkId ? ` · 链路 ${linkId}` : ''}
               {point?.simulated ? ' · 模拟演示值' : ''}
             </div>
           </div>

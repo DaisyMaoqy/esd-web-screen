@@ -35,18 +35,19 @@ const SHOW_FAN_CONTROL = false;
 /** 单组「传感器 + 风机」卡片：风机工况用矢量 SVG 动态体现 */
 export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenDetail }: Props) {
   const id = String(index + 1).padStart(2, '0');
-  // 卡片头部把身份写清楚：序号 / 链路 / 点位名称 / 设备编号（多台采集程序时再补机器号，见 title）
+  // 卡片头部把身份写清楚：序号 / 厂区 / 点位名称 / 设备编号（多台采集程序时再补机器号，见 title）
+  // 注意：`area` 是厂区（lineId，如 L1），不是串口链路（链路是 IP:端口，见链路配置与详情弹窗）
   const machine = point.machineId ?? (point.id.includes(':') ? point.id.split(':')[0] : '');
   return (
     <div className={`card ${point.level === 3 ? 'alert-3' : point.level === 2 ? 'alert-2' : ''}`}
       data-card={point.id}
-      title={`链路 ${point.area} · 点位 ${point.name || '--'} · 设备 ${point.code}${machine ? ` · 机器 ${machine}` : ''}｜点击查看详情`}
+      title={`厂区 ${point.area} · 点位 ${point.name || '--'} · 设备 ${point.code}${machine ? ` · 机器 ${machine}` : ''}｜点击查看详情`}
       role="button" tabIndex={0}
       onClick={() => onOpenDetail(point.id)}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenDetail(point.id); } }}>
       <div className="card-tag">
         <b>{id}</b>
-        <span className="tag-field"><i>链路</i><em>{point.area || '--'}</em></span>
+        <span className="tag-field"><i>厂区</i><em>{point.area || '--'}</em></span>
         <span className="tag-field"><i>点位</i><em>{point.name || '--'}</em></span>
         <span className="tag-field tag-code"><i>设备</i><em>{point.code || '--'}</em></span>
         {point.simulated && <span className="tag-sim" title="当前显示的是「模拟模式」配置的演示值，不是真实采集">模拟</span>}
