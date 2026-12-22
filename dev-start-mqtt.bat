@@ -1,13 +1,16 @@
 @echo off
 chcp 65001 >nul
 setlocal EnableExtensions
-title ESD 大屏 - 实机 MQTT 模式启动器
+title ESD Screen - Live MQTT launcher
 
 rem =====================================================================
-rem  静电监控网页大屏 · 实机模式一键启动（双击本文件即可）
-rem  读取 backend\.env.live 里的 MQTT 参数，以 mqtt 数据源拉起前后端
-rem  与 dev-start.bat 的区别：dev-start.bat 固定 mock 假数据，本文件连真实 Broker
-rem  前置：先关掉正在跑的 ESD-Backend-3000（mock 版）窗口，否则 3000 端口冲突
+rem  ESD web screen - one-click launcher in LIVE mode (double-click me)
+rem  Reads MQTT settings from backend\.env.live and starts back+front end
+rem  Difference vs dev-start.bat: dev-start.bat uses mock data, this one
+rem  connects to the real third-party Broker.
+rem  NOTE: keep this file pure ASCII and CRLF. UTF-8/Chinese text inside a
+rem  .bat makes cmd mis-split lines and every line becomes
+rem  "<something> is not recognized as an internal or external command".
 rem =====================================================================
 
 cd /d "%~dp0"
@@ -15,10 +18,10 @@ set "ROOT=%CD%"
 set "ENVFILE=%ROOT%\backend\.env.live"
 
 echo.
-echo [1/4] 读取实机配置
+echo [1/4] Load live MQTT config
 if exist "%ENVFILE%" goto :env_ok
-echo     [错误] 缺少 %ENVFILE%
-echo     请把 backend\mqtt-live.env.example 复制成 backend\.env.live，并填入 Broker 地址 / 账号 / 口令
+echo     [ERROR] Missing %ENVFILE%
+echo     Copy backend\mqtt-live.env.example to backend\.env.live and fill in broker / user / password
 echo.
 pause
 exit /b 1
@@ -28,36 +31,37 @@ for /f "usebackq eol=# tokens=1,* delims==" %%A in ("%ENVFILE%") do set "%%A=%%B
 if not defined UPSTREAM_MODE set "UPSTREAM_MODE=mqtt"
 if not defined MQTT_MACHINE_ID set "MQTT_MACHINE_ID=machine-001"
 if not defined MQTT_QOS set "MQTT_QOS=1"
-echo     数据源 %UPSTREAM_MODE% / Broker %MQTT_URL% / 机器 %MQTT_MACHINE_ID% / QoS %MQTT_QOS%
+echo     source %UPSTREAM_MODE% / broker %MQTT_URL% / machine %MQTT_MACHINE_ID% / QoS %MQTT_QOS%
 
 echo.
-echo [2/4] 检查 3000 端口
+echo [2/4] Kill leftover processes of this repo, then check port 3000
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%\scripts\kill-dev-ports.ps1" -Root "%ROOT%"
 set "REUSE_BE=0"
 netstat -ano | findstr /R /C:":3000 .*LISTENING" >nul
 if errorlevel 1 goto :port_ok
 set "REUSE_BE=1"
 set "BUSY_PID="
 for /f "tokens=5" %%P in ('netstat -ano ^| findstr /R /C:":3000 .*LISTENING"') do set "BUSY_PID=%%P"
-echo     3000 已被占用（PID %BUSY_PID%），先看是不是本项目后端
+echo     Port 3000 is taken (PID %BUSY_PID%), checking whether it is our backend
 curl.exe -s -m 3 http://127.0.0.1:3000/api/v1/health >nul 2>nul
 if errorlevel 1 goto :port_conflict
-echo     健康检查通过：复用已在运行的后端，只启动前端并打开页面
+echo     Health check OK: reuse the running backend, only start the front end
 goto :check_done
 
 :port_conflict
-echo     [冲突] 该端口没有应答 /api/v1/health，说明不是本项目后端
-echo     结束占用进程后重新双击本文件，或换端口：set PORT=3001
+echo     [CONFLICT] Port 3000 does not answer /api/v1/health, so it is NOT our backend
+echo     Kill the owner and double-click again, or use another port: set PORT=3001
 echo        taskkill /PID %BUSY_PID% /F
 echo.
 pause
 exit /b 1
 
 :port_ok
-echo     3000 端口空闲
+echo     Port 3000 is free
 
 :check_done
 
 echo.
-echo [3/4] 以实机 MQTT 模式启动前后端（窗口名同上）
+echo [3/4] Start back end and front end in LIVE MQTT mode
 call "%ROOT%\dev-start.bat"
 exit /b 0
