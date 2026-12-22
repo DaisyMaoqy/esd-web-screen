@@ -106,7 +106,9 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
     setSaving(true); setError(null);
     try {
       await api.saveConfig(globalCfg);
-      const saved = await api.saveFanConfig(selectedId, draft);
+      // 实时点位的继电器参数只读（设备侧维护），保存时沿用原配置，避免默认值把现场接线覆盖掉
+      const keepRelay = fanConfigs.find(c => c.pointId === selectedId)?.relay ?? draft.relay;
+      const saved = await api.saveFanConfig(selectedId, isLivePoint ? { ...draft, relay: keepRelay } : draft);
       setFanConfigs(list => [...list.filter(c => c.pointId !== saved.pointId), saved]);
       onNotify('配置已保存并立即生效（无需重启）');
       onClose();
@@ -126,6 +128,21 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
 
   const point = snapshot?.points.find(p => p.id === selectedId);
   const topology = snapshot?.topology;
+  /**
+   * 点位来源决定继电器模块形态：
+   * - 真实点位（上位机实时采集，`simulated` 为假）→ 只读展示它的「继电器实时状态」，参数在设备侧维护；
+   * - 链路（串口）配置出来的点位（`simulated` 为真）→ 展示「继电器配置」表单，人工登记地址与 DO 路号。
+   */
+  const isLivePoint = Boolean(point && !point.simulated);
+  const liveSensor = isLivePoint
+    ? topology?.links.flatMap(l => l.sensors).find(s => s.id === selectedId)
+    : undefined;
+  const liveIo = liveSensor?.ioDevice
+    ? topology?.ioDevices.find(io => `${io.ip}:${io.port}` === liveSensor.ioDevice)
+    : undefined;
+  const liveCh = liveSensor?.doChannel ?? null;
+  const liveOn = Boolean(liveIo?.do[(liveCh ?? 1) - 1]);
+  const liveBinding = liveCh ? liveIo?.bindings.find(b => b.channel === liveCh) : undefined;
 
   return (
     <div className="modal-mask" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
@@ -162,10 +179,18 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
             <div className="cfg-point-pick">
               <label>选择点位
                 <select value={selectedId} onChange={e => pickPoint(e.target.value)}>
-                  {(snapshot?.points ?? []).map(p => <option key={p.id} value={p.id}>{p.area} · {p.name}（{p.id}）</option>)}
+                  {(snapshot?.points ?? []).map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.area} · {p.name || p.code} · {p.simulated ? '链路配置' : '实时采集'}
+                    </option>
+                  ))}
                 </select>
               </label>
-              {point && <span className="cfg-point-meta">当前状态：{point.fanLabel} · 电场值 {point.fieldV.toFixed(1)}V</span>}
+              {point && (
+                <span className="cfg-point-meta">
+                  来源：{point.simulated ? '链路（串口）配置' : '上位机实时采集'} · 当前状态：{point.fanLabel} · 电场值 {point.fieldV.toFixed(1)}V
+                </span>
+              )}
             </div>
 
             <div className="cfg-grid">
@@ -178,48 +203,40 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
               </div>
 
               <div className="cfg-group relay-group">
-                <div className="cfg-group-title">继电器设置</div>
-                {topology && (
+                <div className="cfg-group-title">{isLivePoint ? '继电器实时状态' : '继电器配置'}</div>
+
+                {isLivePoint && (
                   <div className="cfg-live">
                     <div className="cfg-live-head">
-                      <span className="cfg-live-title">🔌 继电器实时状态（MQTT）</span>
-                      <span className="cfg-live-ts">更新于 {clockText(topology.ts)}</span>
+                      <span className="cfg-live-title">🔌 本点位继电器（MQTT 实时上报）</span>
+                      {topology && <span className="cfg-live-ts">更新于 {clockText(topology.ts)}</span>}
                     </div>
-                    {topology.ioDevices.length === 0 && <div className="cfg-live-empty">暂未收到 AnalogIoState / 模拟 IO 绑定关系</div>}
-                    {topology.ioDevices.map(io => {
-                      const live = io.connected && !io.stale;
-                      return (
-                        <div className={`cfg-live-io ${live ? '' : 'off'}`} key={`${io.ip}:${io.port}`}>
-                          <div className="cfg-live-io-head">
-                            <span className={`lk-live-dot ${live ? 'on' : 'off'}`} />
-                            <span className="cfg-live-addr">{io.ip}:{io.port}</span>
-                            <span className={`lk-live-badge ${io.connected ? 'ok' : 'bad'}`}>{io.connected ? '已连接' : '未连接'}</span>
-                            <span className="cfg-live-age">{io.stale ? '状态已过期' : `更新 ${agoLabel(io.ageMs)}`}</span>
-                          </div>
-                          <div className="cfg-live-doch">
-                            {io.do.map((on, idx) => {
-                              const ch = idx + 1;
-                              const b = io.bindings.find(x => x.channel === ch);
-                              const mine = Boolean(b && b.sensorNumber === selectedId);
-                              return (
-                                <div className={`cfg-live-do ${on ? 'on' : ''} ${mine ? 'mine' : ''}`} key={ch}>
-                                  <span className="cfg-live-do-name">DO{ch}</span>
-                                  <span className="cfg-live-do-state">{on ? '开' : '关'}</span>
-                                  <span className="cfg-live-do-bind" title={b ? `绑定传感器 ${b.sensorNumber}` : '未绑定传感器'}>
-                                    {b ? `${b.sensorName || b.sensorNumber}（${b.sensorNumber}）` : '未绑定'}
-                                    {mine && <em> · 当前点位</em>}
-                                  </span>
-                                  {b?.threshold != null && <span className="cfg-live-do-th">阈值 {b.threshold}V</span>}
-                                </div>
-                              );
-                            })}
+                    {!liveSensor && <div className="cfg-live-empty">暂未收到该点位的 IO 绑定信息（上位机未上报 DO 映射）</div>}
+                    {liveSensor && liveCh === null && <div className="cfg-live-empty">该点位未绑定继电器（DO 路），风机由设备侧直接控制</div>}
+                    {liveSensor && liveCh !== null && (
+                      <div className={`cfg-live-io ${liveIo && liveIo.connected && !liveIo.stale ? '' : 'off'}`}>
+                        <div className="cfg-live-io-head">
+                          <span className={`lk-live-dot ${liveIo && liveIo.connected && !liveIo.stale ? 'on' : 'off'}`} />
+                          <span className="cfg-live-addr">{liveIo ? `${liveIo.ip}:${liveIo.port}` : (liveSensor.ioDevice ?? 'IO 设备待上报')}</span>
+                          <span className={`lk-live-badge ${liveIo?.connected ? 'ok' : 'bad'}`}>{liveIo ? (liveIo.connected ? '已连接' : '未连接') : '未上报'}</span>
+                          <span className="cfg-live-age">{liveIo ? (liveIo.stale ? '状态已过期' : `更新 ${agoLabel(liveIo.ageMs)}`) : '—'}</span>
+                        </div>
+                        <div className="cfg-live-doch">
+                          <div className={`cfg-live-do ${liveOn ? 'on' : ''} mine`}>
+                            <span className="cfg-live-do-name">DO{liveCh}</span>
+                            <span className="cfg-live-do-state">{liveOn ? '开' : '关'}</span>
+                            <span className="cfg-live-do-bind">本点位风机</span>
+                            {liveBinding?.threshold != null && <span className="cfg-live-do-th">阈值 {liveBinding.threshold}V</span>}
                           </div>
                         </div>
-                      );
-                    })}
+                      </div>
+                    )}
+                    <div className="cfg-note">该点位是上位机实时采集的真实风机：继电器地址、从站与 DO 路号由设备侧决定，网页只读展示实时状态与动作结果，不在此修改。</div>
                   </div>
                 )}
-                <div className="cfg-note">设置串口服务器的网络地址与风机所接的 DO 路号。保存后立即生效，无需重启；切换前会先安全停机。可先点「测试连接」确认网络通畅。</div>
+
+                {!isLivePoint && <>
+                <div className="cfg-note">该点位来自链路（串口）配置，尚无真实继电器反馈：按现场接线登记串口服务器地址与 DO 路号。保存后立即生效，无需重启；切换前会先安全停机。可先点「测试连接」确认网络通畅。</div>
 
                 <div className="cfg-field">
                   <label className="chk"><input type="checkbox" checked={draft.relay.enabled} onChange={e => setRelay('enabled', e.target.checked)} />启用真实继电器</label>
@@ -255,6 +272,7 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
                     </span>
                   )}
                 </div>
+                </>}
               </div>
             </div>
           </section>
