@@ -24,6 +24,14 @@ const sensorSVG = (
 
 const baseHTML = <div className="base"><div className="ring2" /><div className="ring1" /><div className="plate" /><div className="cap" /></div>;
 
+/**
+ * 卡片「风机控制」条是否显示（见 docs/风机DO写命令协议-v1.md）。
+ * 上位机侧还没实现 analogIoWrite 的接收端，点按钮只会超时报错，
+ * 现场先整体隐藏——**任何登录状态下都不显示**；等网关支持后把这里改成 true 即恢复，
+ * 恢复后仍是「仅管理员可点、其他人只读提示」。
+ */
+const SHOW_FAN_CONTROL = false;
+
 /** 单组「传感器 + 风机」卡片：风机工况用矢量 SVG 动态体现 */
 export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenDetail }: Props) {
   const id = String(index + 1).padStart(2, '0');
@@ -47,7 +55,9 @@ export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenD
         <div className="bar"><div className="bar-in"><span className="bar-label">当前静电压：</span><span className={`bar-value ${point.online ? LEVEL_CLASS[point.level] : ''}`}>{point.online ? cardVoltageText(point.fieldV) : '--'}<small>V</small></span></div></div>
         <div className="bar"><div className="bar-in"><span className="bar-label">当前告警级别：</span><span className={`bar-value ${LEVEL_CLASS[point.level]}`}>{point.levelLabel}</span></div></div>
         <div className="bar"><div className="bar-in"><span className="bar-label">当前风机状态：</span><span className={`bar-value ${FAN_VALUE_CLASS[point.fanStatus]}`}>{point.fanLabel}</span></div></div>
-        <FanControl point={point} authed={authed} onNeedLogin={onNeedLogin} onNotify={onNotify} />
+        {SHOW_FAN_CONTROL && (
+          <FanControl point={point} authed={authed} onNeedLogin={onNeedLogin} onNotify={onNotify} />
+        )}
       </div>
       <div className="card-id">{point.code}</div>
     </div>
