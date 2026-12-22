@@ -1,5 +1,6 @@
 import type { ScreenSnapshot } from '../../types/domain.js';
 import { VALUE_COLOR, signedV, valueLevel, STATUS_TEXT } from '../../core/format.js';
+import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
 
 interface Props {
   snapshot: ScreenSnapshot | null;
@@ -25,13 +26,13 @@ export function RealtimeTable({ snapshot, onOpenDetail }: Props) {
 
   return (
     <div className="panel tbl-panel">
-      <div className="p-head"><span className="tri" /><h2>实时点位静电数据</h2><span className="en">数据实时刷新 · 每个点位显示最新一条 · 点行查看详情</span></div>
+      <div className="p-head"><span className="tri" /><h2>实时点位静电数据</h2><span className="en">{SHOW_HELP_TEXT ? '数据实时刷新 · 每个点位显示最新一条 · 点行查看详情' : '点行查看详情'}</span></div>
       <div className="tbl-wrap">
         <table>
           <thead><tr><th>厂区</th><th>点位名称</th><th>静电电压(V)</th><th>状态</th><th>温湿度</th><th>时间</th></tr></thead>
           <tbody>
             {rows.length === 0 && (
-              <tr><td colSpan={6} className="tbl-empty">暂无实时数据，等待第三方快照推送</td></tr>
+              <tr><td colSpan={6} className="tbl-empty">暂无实时数据</td></tr>
             )}
             {rows.map(r => {
               const lv = r.level ?? valueLevel(r.valueV, cfg);

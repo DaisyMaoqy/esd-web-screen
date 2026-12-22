@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, friendlyError } from '../../api/client.js';
 import type { UserRole } from '../../types/domain.js';
+import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
 
 interface Props { open: boolean; onClose: () => void; onSuccess: (name: string, role: UserRole) => void }
 
@@ -22,7 +23,7 @@ export function LoginDialog({ open, onClose, onSuccess }: Props) {
     <div className="modal-mask" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal login-modal">
         <div className="modal-head">
-          <div><div className="modal-title">🔑 操作员登录</div><div className="modal-sub">大屏只读展示无需登录；管理员可编辑配置与控制风机，普通用户仅可查看</div></div>
+          <div><div className="modal-title">🔑 操作员登录</div>{SHOW_HELP_TEXT && <div className="modal-sub">大屏只读展示无需登录；管理员可编辑配置与控制风机，普通用户仅可查看</div>}</div>
           <button className="modal-close" onClick={onClose}>✕</button>
         </div>
         <div className="modal-body form-grid">

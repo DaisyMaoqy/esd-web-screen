@@ -3,6 +3,7 @@ import { api, friendlyError } from '../../api/client.js';
 import type { PointDetail, PointHistory, ScreenSnapshot } from '../../types/domain.js';
 import { Gauge } from './Gauge.js';
 import { TrendChart, GAUGE_LEVEL_COLOR } from './TrendChart.js';
+import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
 
 interface Props {
   pointId: string | null;
@@ -143,7 +144,7 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
         <div className="detail-tabs">
           <button className={`detail-tab ${tab === 'realtime' ? 'on' : ''}`} onClick={() => setTab('realtime')}>⚡ 实时监测</button>
           <button className={`detail-tab ${tab === 'history' ? 'on' : ''}`} onClick={() => setTab('history')}>📜 历史回放</button>
-          <span className="detail-src">实时数据来源：第三方快照接口 · 历史数据来源：第三方历史接口</span>}
+          {SHOW_HELP_TEXT && <span className="detail-src">实时数据来源：第三方快照接口 · 历史数据来源：第三方历史接口</span>}
         </div>
         <div className="modal-body detail-body">
           {error && <div className="detail-error">{error}</div>}
@@ -173,7 +174,7 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
                   <tr><td>平均值</td><td>{fmtV(stats?.avg ?? null)}</td></tr>
                   <tr><td>最高等级</td><td>{stats ? LVN[stats.maxLevel] : '--'}</td></tr>
                 </tbody></table>
-                <small>服务运行期内存统计，重启后重新累计</small>}
+                {SHOW_HELP_TEXT && <small>服务运行期内存统计，重启后重新累计</small>}
               </div>
             </div>
             <div className="chart-panel">
@@ -196,7 +197,7 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
                 {playing ? '⏸ 暂停' : '▶ 自动播放'}
               </button>
             </div>
-            <div className="history-range-info">支持查询近三年数据；单次最多返回 5000 条，超出时仅显示最新部分，请缩小时间范围分段查询{hist?.source === 'mock' ? ' · 当前为模拟数据源' : ''}</div>}
+            {SHOW_HELP_TEXT && <div className="history-range-info">支持查询近三年数据；单次最多返回 5000 条，超出时仅显示最新部分，请缩小时间范围分段查询{hist?.source === 'mock' ? ' · 当前为模拟数据源' : ''}</div>}
             {histError && <div className="detail-error">{histError}</div>}
             <div className="chart-panel hist-chart">
               <div className="chart-title"><span>历史静电趋势</span><span>{hist ? `共 ${hist.total} 条` : '选择时间后加载'}</span></div>

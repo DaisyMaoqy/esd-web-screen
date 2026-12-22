@@ -1,5 +1,6 @@
 import type { Overview } from '../../types/domain.js';
 import { peakVText } from '../../core/format.js';
+import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
 
 interface Props { overview?: Overview }
 
@@ -80,7 +81,7 @@ export function OverviewPanel({ overview }: Props) {
             <Kpi tone="c-red" icon="danger" value={o?.level3 ?? '--'} label="三级报警" />
             <Kpi tone="c-yellow" icon="peak" value={o && o.peakV > 0 ? peakVText(o.peakV) : '--'} label="峰值(V)" />
           </div>
-          <div className="side-foot">峰值 = 近 2 分钟全场最大 |静电压|<br />报警等级按 |V| 判定，正负号只表示极性</div>
+          {SHOW_HELP_TEXT && <div className="side-foot">峰值 = 近 2 分钟全场最大 |静电压|<br />报警等级按 |V| 判定，正负号只表示极性</div>}
         </div>
       </div>
     </div>

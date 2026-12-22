@@ -91,7 +91,7 @@ export function TrendChart({ points, levels, cursor = null }: Props) {
           {fmtTime(hp.t)}<br />静电压 <b>{signed(hp.v)} V</b>
         </div>
       )}
-      {!n && <div className="tc-empty">暂无趋势数据，等待第三方快照推送</div>}
+      {!n && <div className="tc-empty">暂无趋势数据</div>}
     </div>
   );
 }

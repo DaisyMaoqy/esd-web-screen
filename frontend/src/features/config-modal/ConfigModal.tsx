@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, friendlyError } from '../../api/client.js';
 import type { FanConfig, FanConfigInput, GlobalConfig, RelayTestResult, ScreenSnapshot } from '../../types/domain.js';
 import { ParamStateHint } from './ParamStateHint.js';
+import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
 
 interface Props {
   open: boolean;
@@ -130,14 +131,14 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
     <div className="modal-mask" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal config-modal">
         <div className="modal-head">
-          <div><div className="modal-title">⚙ 系统配置</div><div className="modal-sub">全局报警阈值 · 声音提醒 · 点位风机（开关 / 阈值 / 继电器设置）</div></div>
+          <div><div className="modal-title">⚙ 系统配置</div>{SHOW_HELP_TEXT && <div className="modal-sub">全局报警阈值 · 声音提醒 · 点位风机（开关 / 阈值 / 继电器设置）</div>}</div>
           <button className="modal-close" onClick={onClose}>✕</button>
         </div>
         <div className="modal-body cfg-body">
           <ParamStateHint />
 
           <section className="cfg-section">
-            <div className="cfg-title">全局默认报警阈值（V）<span>量程 ±3000V，按绝对值判级</span></div>
+            <div className="cfg-title">全局默认报警阈值（V）{SHOW_HELP_TEXT && <span>量程 ±3000V，按绝对值判级</span>}</div>
             <div className="cfg-row">
               <label>一级(黄)<input type="number" min={1} max={3000} value={globalCfg.levels.level1} onChange={e => setGlobalCfg(c => ({ ...c, levels: { ...c.levels, level1: Number(e.target.value) } }))} /></label>
               <label>二级(橙)<input type="number" min={1} max={3000} value={globalCfg.levels.level2} onChange={e => setGlobalCfg(c => ({ ...c, levels: { ...c.levels, level2: Number(e.target.value) } }))} /></label>
@@ -146,7 +147,7 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
           </section>
 
           <section className="cfg-section">
-            <div className="cfg-title">声音提醒<span>报警触发时按等级节奏提示</span></div>
+            <div className="cfg-title">声音提醒{SHOW_HELP_TEXT && <span>报警触发时按等级节奏提示</span>}</div>
             <div className="cfg-row wrap">
               <label className="chk"><input type="checkbox" checked={globalCfg.buzzer.enabled} onChange={e => setGlobalCfg(c => ({ ...c, buzzer: { ...c.buzzer, enabled: e.target.checked } }))} />总开关</label>
               <label className="chk"><input type="checkbox" checked={globalCfg.buzzer.lv1} onChange={e => setGlobalCfg(c => ({ ...c, buzzer: { ...c.buzzer, lv1: e.target.checked } }))} />一级(黄)</label>
@@ -157,7 +158,7 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
           </section>
 
           <section className="cfg-section grow">
-            <div className="cfg-title">点位风机配置<span>开关 · 启停阈值 · 继电器设置</span></div>
+            <div className="cfg-title">点位风机配置{SHOW_HELP_TEXT && <span>开关 · 启停阈值 · 继电器设置</span>}</div>
             <div className="cfg-point-pick">
               <label>选择点位
                 <select value={selectedId} onChange={e => pickPoint(e.target.value)}>

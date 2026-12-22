@@ -48,7 +48,7 @@ export function AlarmRecordsModal({ open, onClose }: Props) {
         <div className="modal-head">
           <div>
             <div className="modal-title">📋 告警记录</div>
-            <div className="modal-sub">告警触发与恢复记录 · 按开始时间倒序 · 共 {total} 条</div>
+            <div className="modal-sub">共 {total} 条</div>
           </div>
           <button className="modal-close" onClick={onClose} aria-label="关闭">✕</button>
         </div>

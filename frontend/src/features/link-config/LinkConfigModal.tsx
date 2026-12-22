@@ -4,6 +4,7 @@ import type {
   AcqChannel, AcqConfigDoc, AcqLink, AreaOption, LevelConfig, LiveSensor, LiveTopology, RelayTestResult, ScreenSnapshot,
 } from '../../types/domain.js';
 import { signedV } from '../../core/format.js';
+import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
 import { ParamStateHint } from '../config-modal/ParamStateHint.js';
 
 interface Props {
@@ -211,7 +212,7 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
         <div className="modal-head">
           <div>
             <div className="modal-title">🔗 串口服务器配置</div>
-            <div className="modal-sub">设置报警阈值 · 配置采集链路 · 管理从站通道　|　{draft.links.length} 条链路 · {channelCount} 个传感器点位 · {enabledCount} 条启用 · v{draft.version}</div>
+            {SHOW_HELP_TEXT && <div className="modal-sub">设置报警阈值 · 配置采集链路 · 管理从站通道　|　{draft.links.length} 条链路 · {channelCount} 个传感器点位 · {enabledCount} 条启用 · v{draft.version}</div>}
           </div>
           <button className="modal-close" onClick={onClose}>✕</button>
         </div>
@@ -221,11 +222,11 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
           {topology && (
             <section className="lk-live">
               <div className="lk-live-head">
-                <span className="lk-live-title">📡 实时链路（MQTT）</span>
-                <span className="lk-live-sub">来自现场网关实时上报（sensorConfigRet / SensorData），只读</span>
+                <span className="lk-live-title">📡 实时链路</span>
+                {SHOW_HELP_TEXT && <span className="lk-live-sub">来自现场网关实时上报（sensorConfigRet / SensorData），只读</span>}
                 <span className="lk-live-ts">更新于 {clock(topology.ts)}</span>
               </div>
-              {topology.links.length === 0 && <div className="lk-live-empty">暂未收到网关配置 / 传感器数据</div>}
+              {topology.links.length === 0 && <div className="lk-live-empty">暂未收到实时数据</div>}
               {topology.links.map(link => (
                 <div className="lk-live-link" key={link.linkId}>
                   <div className="lk-live-link-head">
@@ -263,7 +264,7 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
             </section>
           )}
           <div className="lk-toolbar">
-            <span className="lk-hint">内容在弹窗内滚动即可看全；每条链路标题栏常驻「＋ 添加从站」；「独立阈值」勾选后覆盖全局报警阈值</span>
+            {SHOW_HELP_TEXT && <span className="lk-hint">内容在弹窗内滚动即可看全；每条链路标题栏常驻「＋ 添加从站」；「独立阈值」勾选后覆盖全局报警阈值</span>}
             <button className="btn" onClick={() => setAreasOpen(v => !v)}>🏭 厂区管理</button>
             <button className="btn" onClick={() => setDraft(d => d && ({ ...d, links: [emptyLink(d.links), ...d.links] }))}>＋ 添加链路</button>
           </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, friendlyError } from '../../api/client.js';
 import type { ParamState, PublicUser, UserRole } from '../../types/domain.js';
+import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
 
 interface Props {
   open: boolean;
@@ -48,12 +49,12 @@ export function UserManageModal({ open, onClose, onNotify }: Props) {
         <div className="modal-head">
           <div>
             <div className="modal-title">👥 用户权限管理</div>
-            <div className="modal-sub">普通用户（viewer）只能看展示界面；管理员（admin）可编辑配置、控制风机</div>
+            {SHOW_HELP_TEXT && <div className="modal-sub">普通用户（viewer）只能看展示界面；管理员（admin）可编辑配置、控制风机</div>}
           </div>
           <button className="modal-close" onClick={onClose}>✕</button>
         </div>
         <div className="modal-body">
-          {state && (
+          {SHOW_HELP_TEXT && state && (
             <div className="us-hint">
               工艺参数来源：第三方接口（{state.upstreamName}）· v{state.version}
               {state.stale ? ' · 接口异常，正用缓存值' : ''}
