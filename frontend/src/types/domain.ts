@@ -88,7 +88,11 @@ export interface LiveSensor {
   ageMs: number | null; doChannel: number | null; ioDevice: string | null;
 }
 export interface LiveIoBinding {
-  channel: number; sensorNumber: string; sensorName: string; threshold: number | null;
+  channel: number; sensorNumber: string; sensorName: string;
+  /** 启动（动作）阈值，设备侧维护 */
+  threshold: number | null;
+  /** 停止（释放）阈值，设备当前固件未上报时为 null（网页显示「--」） */
+  stopThreshold?: number | null;
 }
 export interface LiveIoDevice {
   ip: string; port: number; connected: boolean; ageMs: number | null;

@@ -491,7 +491,9 @@ export class MqttUpstreamClient implements UpstreamClient {
             channel,
             sensorNumber,
             sensorName: str(b.sensorName, ''),
-            threshold: numOrNull(b.threshold),
+            threshold: numOrNull(b.threshold ?? b.startThreshold ?? b.startThresholdV),
+            // 停止阈值当前固件不报，回填为 null 让网页显示「--」；设备以后补上这个字段就自动带出来
+            stopThreshold: numOrNull(b.stopThreshold ?? b.stopThresholdV ?? b.offThreshold ?? b.releaseThreshold),
           });
         }
       }

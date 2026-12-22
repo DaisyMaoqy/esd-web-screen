@@ -228,7 +228,10 @@ export interface LiveIoBinding {
   channel: number;
   sensorNumber: string;
   sensorName: string;
+  /** 启动（动作）阈值，设备侧维护；未上报为 null */
   threshold: number | null;
+  /** 停止（释放）阈值，设备侧维护；当前固件未上报时为 null，网页只回填显示「--」 */
+  stopThreshold: number | null;
 }
 
 /** 一台模拟 IO / 继电器串口服务器的实时状态（AnalogIoState + 绑定关系） */

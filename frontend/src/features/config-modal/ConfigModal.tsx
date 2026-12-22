@@ -205,10 +205,10 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
                   <div className="cfg-ro">
                     <div className="cfg-ro-row"><i>该点位风机</i><em className={draft.enabled ? 'on' : 'off'}>{draft.enabled ? '已启用' : '已停用'}</em></div>
                     <div className="cfg-ro-row"><i>联动方式</i><em>{draft.autoMode ? '按阈值自动联动（60s 节流）' : '仅手动 / 不自动联动'}</em></div>
-                    <div className="cfg-ro-row"><i>启动阈值</i><em className="mono">{draft.startThresholdV} V</em></div>
-                    <div className="cfg-ro-row"><i>停止阈值</i><em className="mono">{draft.stopThresholdV} V</em></div>
-                    <div className="cfg-ro-row"><i>当前工况</i><em className="mono">{point?.fanLabel ?? '--'} · {point ? `${point.fieldV.toFixed(1)} V` : '--'}</em></div>
-                    <div className="cfg-note">该点位由上位机实时采集：运行状态与启停阈值以设备侧为准，网页只回填显示当前值，不在此修改。</div>
+                    {/* 阈值以设备侧上报为准（与右侧「继电器实时状态」同源），不再用网页默认值冒充 */}
+                    <div className="cfg-ro-row"><i>启动阈值</i><em className="mono">{liveBinding?.threshold != null ? `${liveBinding.threshold} V` : '--'}</em></div>
+                    <div className="cfg-ro-row"><i>停止阈值</i><em className="mono">{liveBinding?.stopThreshold != null ? `${liveBinding.stopThreshold} V` : '--'}</em></div>
+                    <div className="cfg-note">该点位由上位机实时采集：运行状态与启停阈值以设备侧为准，网页只回填显示当前值，不在此修改。停止阈值设备暂未上报，后续上报即自动回填。</div>
                   </div>
                 ) : <>
                   <label className="chk"><input type="checkbox" checked={draft.enabled} onChange={e => setDraft(d => ({ ...d, enabled: e.target.checked }))} />启用该点位风机（停用后拒绝一切控制命令）</label>
