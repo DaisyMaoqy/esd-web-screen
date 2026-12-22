@@ -44,7 +44,7 @@ export function RealtimeTable({ snapshot, onOpenDetail }: Props) {
                   tabIndex={pid ? 0 : undefined}
                   onClick={pid ? () => onOpenDetail?.(pid) : undefined}
                   onKeyDown={pid ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenDetail?.(pid); } } : undefined}>
-                  <td>{r.area}</td><td>{r.point}</td>
+                  <td>{r.area}</td><td>{r.point}{r.simulated && <span className="row-sim" title="模拟模式演示值">模拟</span>}</td>
                   <td className={`num ${VALUE_COLOR[lv]}`}>{signedV(r.valueV)}</td>
                   <td className={lv === 0 ? 'st-normal' : `st-${lv}`}>{STATUS_TEXT[lv]}</td>
                   <td className="temp">{r.temperature !== '--' && r.humidity !== '--' ? `${r.temperature} / ${r.humidity}` : '--'}</td>

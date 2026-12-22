@@ -49,6 +49,7 @@ export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenD
         <span className="tag-field"><i>链路</i><em>{point.area || '--'}</em></span>
         <span className="tag-field"><i>点位</i><em>{point.name || '--'}</em></span>
         <span className="tag-field tag-code"><i>设备</i><em>{point.code || '--'}</em></span>
+        {point.simulated && <span className="tag-sim" title="当前显示的是「模拟模式」配置的演示值，不是真实采集">模拟</span>}
       </div>
       <div className="icon-col">
         <div className="orbit-row">

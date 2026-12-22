@@ -40,6 +40,10 @@
 .lk-slave select{width:92px}
 .lk-slave .lk-device{width:130px}
 .lk-slave .lk-device-id{width:150px}
+/* 模拟电压：所在链路没开「模拟模式」时淡显，提示填了也不生效 */
+.lk-slave .lk-mockv{width:86px;text-align:center;border-style:dashed}
+.lk-slave .lk-mockv.lk-off{opacity:.5}
+.lk-slave .lk-mockv:focus{opacity:1;border-style:solid}
 .lk-slave .chk{display:flex;align-items:center;gap:3px;color:var(--text-accent);font-size:var(--fs-xs);white-space:nowrap;cursor:pointer}
 .lk-slave .chk input{accent-color:var(--line-bright)}
 .lk-dash{color:var(--text-dim);font-size:var(--fs-sm)}

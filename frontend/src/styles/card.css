@@ -15,6 +15,8 @@
 .card-tag .tag-code{flex:0 1 auto}
 .card-tag .tag-code em{display:block;white-space:nowrap;max-width:100%}
 .card-tag .tag-code em{color:var(--text-dim);letter-spacing:1px}
+/* 模拟演示标记：明确提示这组数值不是现场真实采集 */
+.card-tag .tag-sim{flex:0 0 auto;padding:0 4px;border:1px solid rgba(var(--lv-1-rgb),.55);border-radius:2px;color:var(--lv-1);font-size:.9em;letter-spacing:0}
 .card.alert-2{border-color:rgba(255,138,43,.6)}
 .card.alert-3{border-color:rgba(255,74,85,.65);box-shadow:inset 0 0 40px rgba(150,30,45,.25)}
 /* ④ 键盘焦点：clip-path 会裁掉裸 outline，改用合并式 inset 环并保留原辉光；置于所有 .card.* 之后 */

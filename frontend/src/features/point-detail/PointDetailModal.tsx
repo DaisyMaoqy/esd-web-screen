@@ -137,6 +137,7 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
             {/* 副标题按字段拆开：机器 / 设备编号 / 厂区，各出现一次，不再打印复合主键导致编号重复 */}
             <div className="modal-sub">
               {machineId ? `机器 ${machineId} · ` : ''}设备 {deviceNo || '--'} · 厂区 {point?.area ?? '--'}
+              {point?.simulated ? ' · 模拟演示值' : ''}
             </div>
           </div>
           <button className="modal-close" onClick={onClose} aria-label="关闭">✕</button>

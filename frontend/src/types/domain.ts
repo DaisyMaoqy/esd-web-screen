@@ -5,6 +5,8 @@ export type AlarmLevel = 0 | 1 | 2 | 3;
 export interface PointSnapshot {
   /** 点位主键：`${machineId}:${设备编号}` */
   id: string; machineId?: string; code: string; area: string; name: string;
+  /** true = 该点位当前显示「模拟模式」的演示值 */
+  simulated?: boolean;
   fieldV: number; level: AlarmLevel; levelLabel: string;
   fanStatus: FanStatus; fanLabel: string; online: boolean;
   temperature: number | null; humidity: number | null; updatedAt: string;
@@ -13,6 +15,8 @@ export interface Reading {
   id: string; area: string; point: string; valueV: number; level: AlarmLevel;
   /** 点位主键（后端透传；缺省时按名称匹配点位） */
   pointId?: string;
+  /** true = 数值来自「模拟模式」配置，不是真实采集 */
+  simulated?: boolean;
   temperature: string; humidity: string; time: string;
 }
 export interface OfflineEvent { id: string; area: string; point: string; status: string; time: string }
@@ -50,6 +54,8 @@ export interface RelayTestResult {
 export interface AreaOption { prefix: string; name: string }
 export interface AcqChannel {
   slave: number; deviceId: string; label: string; levels: LevelConfig | null;
+  /** 模拟电压(V)：所在链路勾「模拟模式」时，用它替换大屏该点位的实时值（演示用） */
+  mockV?: number | null;
   /** 加入配置的时间戳（ISO），用于按时间倒序排列；旧数据缺省视为最早 */
   createdAt?: string;
 }

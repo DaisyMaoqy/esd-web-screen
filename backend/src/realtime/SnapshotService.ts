@@ -109,16 +109,56 @@ export class SnapshotService {
       for (const l of doc.links) {
         for (const s of l.slaves) if (s.levels) channelLevels.set(s.deviceId, s.levels);
       }
+      /**
+       * 模拟模式（演示用）：链路勾了「模拟模式」且从站填了「模拟电压」时，
+       * 用该值顶替大屏显示的实时值——第三方采集照常跑，只是屏幕上换成能看效果的数值。
+       * 键同时收 deviceId 和其后的设备编号，配置里写 `machine-001:W03Z-GZ` 或只写 `W03Z-GZ` 都能命中。
+       */
+      const mockV = new Map<string, number>();
+      const topology = this.upstream.liveTopology?.() ?? null;
+      /** (串口服务器 host:port + 从站地址) → 实时点位主键：配置 deviceId 没对齐时的兜底匹配 */
+      const addrKey = new Map<string, string>();
+      for (const l of topology?.links ?? []) {
+        for (const s of l.sensors) {
+          if (s.addr == null) continue;
+          addrKey.set(`${l.host}:${l.port}:${s.addr}`, s.id);
+        }
+      }
+      for (const l of doc.links) {
+        if (!l.mock) continue;
+        for (const s of l.slaves) {
+          if (s.mockV == null || !Number.isFinite(s.mockV)) continue;
+          mockV.set(s.deviceId, s.mockV);
+          const tail = s.deviceId.split(':').pop();
+          if (tail) mockV.set(tail, s.mockV);
+          // 现场常见情况：配置里的 deviceId 还是 ESD-01/P01 占位，没跟第三方点位主键对齐，
+          // 此时按「同一条串口链路 + 同一从站地址」认到实际点位，模拟值照样能看出效果。
+          const byAddr = addrKey.get(`${l.host}:${l.port}:${s.slave}`);
+          if (byAddr) {
+            mockV.set(byAddr, s.mockV);
+            const addrTail = byAddr.split(':').pop();
+            if (addrTail) mockV.set(addrTail, s.mockV);
+          }
+        }
+      }
       const points: PointSnapshot[] = raw.points.map(p => {
+        // 模拟模式：链路勾了「模拟模式」且从站填了模拟电压时，用该值顶替真实采集值（演示/预览用，不写回第三方）
+        const simV = mockV.get(p.id) ?? mockV.get(p.code);
+        const sim = simV != null;
+        const fieldV = sim ? simV : p.fieldV;
+        const online = sim ? true : p.online;
         // 滞回 + 连续帧确认：阈值附近来回抖不会反复刷告警（详见 stableLevel）
-        const level = this.stableLevel(p.id, p.fieldV, channelLevels.get(p.id) ?? cfg.levels);
+        const level = this.stableLevel(p.id, fieldV, channelLevels.get(p.id) ?? cfg.levels);
         // 风机工况默认按静电压派生：无值/离线→停机置灰；报警→运行变红转动；正常→待机不转
-        const noValue = !p.online || p.fieldV == null || !Number.isFinite(p.fieldV);
+        const noValue = !online || fieldV == null || !Number.isFinite(fieldV);
         const derived: FanStatus = noValue ? 'fault' : level > 0 ? 'run' : 'stop';
         // MQTT 模式：设备回传的真实 DO 状态是权威值，不能被电压派生覆盖（否则手动/自动控制的闭环显示不出来）
-        const fanStatus: FanStatus = raw.fanStatusAuthoritative ? p.fanStatus : derived;
+        const fanStatus: FanStatus = raw.fanStatusAuthoritative && !sim ? p.fanStatus : derived;
         return {
           ...p,
+          fieldV: sim ? simV : p.fieldV,
+          online,
+          ...(sim ? { simulated: true } : {}),
           level,
           levelLabel: LEVEL_LABEL[level],
           fanStatus,
@@ -184,14 +224,21 @@ export class SnapshotService {
         // 与卡片/点位详情同源判级：readings.point 是点位显示名（非 deviceId）。
         // 按显示名索引独立阈值；同名点位配了不同阈值视为歧义，回落全局阈值，
         // 避免把某通道的独立阈值误染到同名但走全局阈值的读数行。
-        readings: raw.readings.slice(0, 12).map(r => ({
-          ...r,
-          level: gradeByVoltage(r.valueV, levelsByName.get(r.point) ?? cfg.levels),
-        })),
+        readings: raw.readings.slice(0, 12).map(r => {
+          // 模拟模式同样作用到表格行：按点位主键命中就用模拟值
+          const simV = mockV.get(r.pointId ?? '');
+          const valueV = simV ?? r.valueV;
+          return {
+            ...r,
+            valueV,
+            ...(simV != null ? { simulated: true } : {}),
+            level: gradeByVoltage(valueV, levelsByName.get(r.point) ?? cfg.levels),
+          };
+        }),
         offlineEvents: raw.offlineEvents.slice(0, 12),
         legend: cfg.levels,
         broadcastText: this.broadcastText(points),
-        topology: this.upstream.liveTopology?.(),
+        topology: topology ?? undefined,
       };
       this.snapshots.set(snapshot);
       this.bus.broadcast('snapshot', snapshot);
