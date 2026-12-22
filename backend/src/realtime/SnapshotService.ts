@@ -140,12 +140,13 @@ export class SnapshotService {
   /**
    * 模拟模式（演示）：链路勾了「模拟模式」后，该链路的每个从站都生成一个大屏点位。
    * 点位只用于展示，不读设备、不写第三方；厂区取点位名称的厂区前缀，设备编号取通道 ID 尾段。
+   * 「已停用」的链路一律不生成点位（停用语义优先于模拟模式）。
    */
   private demoPlan(doc: AcqConfigDoc, fallback: LevelConfig): DemoPoint[] {
     const out: DemoPoint[] = [];
     const seen = new Set<string>();
     for (const link of doc.links) {
-      if (!link.mock) continue;
+      if (!link.enabled || !link.mock) continue;
       for (const s of link.slaves) {
         const id = s.deviceId.trim();
         if (!id || seen.has(id)) continue;
@@ -187,12 +188,23 @@ export class SnapshotService {
        * 也不需要真实设备。真实采集照常跑，真实点位不受影响；若某演示点位的主键与真实点位
        * 相同，则用演示值顶替该点位，避免同一点位出两张卡。
        */
+      /**
+       * 链路「已停用」= 该链路上的点位不再监测：既不进卡片列表，也不计入点位总数 / 在线率 / 分级统计。
+       * 判定用从站的 deviceId（与第三方点位主键同一口径），所以对真实点位与模拟点位一起生效；
+       * 没挂在任何链路上的点位（例如第三方多推的机器）不受影响。
+       */
+      const disabledIds = new Set<string>();
+      for (const l of doc.links) {
+        if (l.enabled) continue;
+        for (const s of l.slaves) { const id = s.deviceId.trim(); if (id) disabledIds.add(id); }
+      }
+      const realPoints = disabledIds.size ? raw.points.filter(p => !disabledIds.has(p.id)) : raw.points;
       const demo = this.demoPlan(doc, cfg.levels);
       const demoById = new Map(demo.map(d => [d.id, d]));
       const topology = this.upstream.liveTopology?.() ?? null;
       const ts = new Date().toISOString();
-      const realIds = new Set(raw.points.map(p => p.id));
-      const merged: Array<{ p: PointSnapshot; demo?: DemoPoint }> = raw.points.map(p => ({ p, demo: demoById.get(p.id) }));
+      const realIds = new Set(realPoints.map(p => p.id));
+      const merged: Array<{ p: PointSnapshot; demo?: DemoPoint }> = realPoints.map(p => ({ p, demo: demoById.get(p.id) }));
       for (const d of demo) {
         if (realIds.has(d.id)) continue;
         merged.push({
@@ -276,7 +288,7 @@ export class SnapshotService {
       const readings: Reading[] = [
         ...simRows.slice(0, 12),
         ...raw.readings
-          .filter(r => !(r.pointId && demoIds.has(r.pointId)))
+          .filter(r => !(r.pointId && (demoIds.has(r.pointId) || disabledIds.has(r.pointId))))
           .slice(0, 6)
           .map(r => ({
             ...r,
