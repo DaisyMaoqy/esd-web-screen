@@ -6,7 +6,7 @@
 .detail-tab:hover{color:var(--cyan);border-color:rgba(90,200,255,.6)}
 .detail-tab.on{background:linear-gradient(135deg,rgba(34,211,238,.85),rgba(14,165,233,.85));border-color:transparent;color:#001e3c;font-weight:600}
 .detail-src{margin-left:auto;color:var(--text-dim);font-size:var(--fs-micro)}
-.detail-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
+.detail-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;overflow-y:auto;overflow-x:hidden}
 .detail-error{color:var(--warn);font-size:var(--fs-sm);background:rgba(80,20,30,.35);border-left:2px solid var(--red);padding:7px 10px;border-radius:3px}
 
 /* 上排概览：仪表 + 读数 + 温湿度 + 统计 */
@@ -32,10 +32,10 @@
 .storage-info .lv-src{color:var(--text-dim);font-size:var(--fs-micro)}
 
 /* 趋势图（SVG 自绘，无第三方图表依赖） */
-.chart-panel{flex:1;min-height:0;background:rgba(9,43,72,.6);border:1px solid var(--line-1);border-radius:var(--r-lg);padding:12px 14px;display:flex;flex-direction:column;min-width:0}
+.chart-panel{flex:1 1 auto;min-height:210px;background:rgba(9,43,72,.6);border:1px solid var(--line-1);border-radius:var(--r-lg);padding:12px 14px;display:flex;flex-direction:column;min-width:0}
 .chart-title{flex:none;font-size:var(--fs-sm);color:var(--text-label);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:12px}
 .chart-title span{white-space:nowrap}
-.trend-chart{position:relative;width:100%;height:230px;flex:1;min-width:0;min-height:120px}
+.trend-chart{position:relative;width:100%;flex:1 1 auto;min-width:0;min-height:150px}
 .tc-svg{display:block;width:100%;height:100%}
 /* 轴标签画在 SVG 里，随容器尺寸等比定位，窄屏也不会被裁 */
 .tc-ylabel,.tc-xlabel{font-size:10px;fill:var(--text-label);font-variant-numeric:tabular-nums;pointer-events:none;user-select:none}
@@ -50,7 +50,8 @@
 /* ⑫ 统一输入焦点：保留 outline:none 的同时补等价可见焦点环 */
 .history-controls input:focus,.pager-size:focus{outline:none;border-color:var(--line-bright);box-shadow:var(--glow-1)}
 .history-range-info{flex:none;color:var(--text-faint);font-size:var(--fs-micro);margin:-4px 0 0 2px}
-.hist-chart .trend-chart{height:210px}
+/* 历史回放：图表高度由剩余空间决定，最小高度保证刻度可读 */
+.hist-chart{min-height:236px}
 .hist-col{flex:1;min-height:150px;display:flex;flex-direction:column;gap:8px}
 .table-scroll{flex:1;min-height:0;max-height:230px;overflow:auto;border:1px solid var(--line-1);border-radius:7px;background:rgba(8,28,56,.35)}
 .table-scroll::-webkit-scrollbar{width:7px}
