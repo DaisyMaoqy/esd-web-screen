@@ -20,6 +20,13 @@ const schema = z.object({
    *   jwt    = 原来的库内用户 + JWT 访问令牌 + httpOnly 刷新令牌（后续要恢复时改这一个变量）
    */
   AUTH_MODE: z.enum(['static', 'jwt']).default('static'),
+  /**
+   * 刷新 Cookie 的 Secure 属性：
+   *   auto（默认）= 请求确实是 HTTPS（直连 TLS 或反代带 X-Forwarded-Proto: https）才加；
+   *   true / false = 强制加 / 强制不加。
+   * 内网 http://IP:端口 部署时生产模式若强制 Secure，浏览器会直接丢弃 Cookie → 刷新即掉登录。
+   */
+  COOKIE_SECURE: z.enum(['auto', 'true', 'false']).default('auto'),
   /** 静态模式下 admin 的令牌（放在 Authorization: Bearer 里），建议部署时改成随机串 */
   STATIC_ADMIN_TOKEN: z.string().min(16, 'STATIC_ADMIN_TOKEN 至少 16 位').default('esd-static-admin-token-2026'),
   STATIC_VIEWER_TOKEN: z.string().min(16, 'STATIC_VIEWER_TOKEN 至少 16 位').default('esd-static-viewer-token-2026'),

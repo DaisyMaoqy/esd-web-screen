@@ -32,7 +32,7 @@ export function authRoutes(ctx: AppContext): Router {
           throw unauthorized('用户名或密码错误');
         }
         // 刷新 Cookie 里也放同一个固定令牌，前端刷新页面的既有逻辑照常工作
-        setRefreshCookie(res, acc.token);
+        setRefreshCookie(res, acc.token, req);
         ok(res, { accessToken: acc.token, expiresIn: 0, username: acc.username, role: acc.role });
         logger.info('login_succeeded', { userId: acc.id, role: acc.role, mode: 'static' });
         return;
@@ -47,7 +47,7 @@ export function authRoutes(ctx: AppContext): Router {
       user.lastLoginAt = new Date().toISOString();
       await ctx.store.updateUser(user);
       const refresh = await ctx.refreshTokens.issue(user.id);
-      setRefreshCookie(res, refresh);
+      setRefreshCookie(res, refresh, req);
       // 访问令牌只放响应体（前端存内存），刷新令牌只放 httpOnly Cookie
       ok(res, {
         accessToken: signAccessToken(user), expiresIn: 900,
@@ -64,17 +64,17 @@ export function authRoutes(ctx: AppContext): Router {
 
       if (staticMode) {
         const acc = accountByToken(token);
-        if (!acc) { clearRefreshCookie(res); throw unauthorized('登录状态已失效，请重新登录'); }
-        setRefreshCookie(res, acc.token);
+        if (!acc) { clearRefreshCookie(res, req); throw unauthorized('登录状态已失效，请重新登录'); }
+        setRefreshCookie(res, acc.token, req);
         ok(res, { accessToken: acc.token, expiresIn: 0, role: acc.role });
         return;
       }
 
       const rotated = await ctx.refreshTokens.rotate(token);
-      if (!rotated) { clearRefreshCookie(res); throw unauthorized('刷新令牌已失效，请重新登录'); }
+      if (!rotated) { clearRefreshCookie(res, req); throw unauthorized('刷新令牌已失效，请重新登录'); }
       const user = await ctx.store.getUserById(rotated.userId);
-      if (!user || !user.enabled) { clearRefreshCookie(res); throw unauthorized('账号已停用，请重新登录'); }
-      setRefreshCookie(res, rotated.token);
+      if (!user || !user.enabled) { clearRefreshCookie(res, req); throw unauthorized('账号已停用，请重新登录'); }
+      setRefreshCookie(res, rotated.token, req);
       ok(res, { accessToken: signAccessToken(user), expiresIn: 900, role: user.role });
     } catch (e) { next(e); }
   });
@@ -83,7 +83,7 @@ export function authRoutes(ctx: AppContext): Router {
     try {
       const token = req.cookies?.[REFRESH_COOKIE] as string | undefined;
       if (token && !staticMode) await ctx.refreshTokens.revoke(token);
-      clearRefreshCookie(res);
+      clearRefreshCookie(res, req);
       ok(res, { loggedOut: true });
     } catch (e) { next(e); }
   });

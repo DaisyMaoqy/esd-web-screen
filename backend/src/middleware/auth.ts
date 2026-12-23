@@ -90,18 +90,34 @@ export function requireRole(role: UserRole) {
 export const REFRESH_COOKIE = 'esd_refresh';
 export const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-export function setRefreshCookie(res: Response, token: string): void {
+/**
+ * 刷新 Cookie 是否带 Secure（见 env.COOKIE_SECURE）：
+ * 内网 http://IP:端口 部署时若强制 Secure，浏览器会直接丢弃 Cookie，刷新/重开页面就掉登录；
+ * auto 只在请求确实是 HTTPS（含反代 X-Forwarded-Proto）时才加，http 与 https 部署都不用改配置。
+ */
+function cookieSecure(req?: Request): boolean {
+  if (env.COOKIE_SECURE === 'true') return true;
+  if (env.COOKIE_SECURE === 'false') return false;
+  return Boolean(req?.secure);
+}
+
+export function setRefreshCookie(res: Response, token: string, req?: Request): void {
   res.cookie(REFRESH_COOKIE, token, {
     httpOnly: true,
-    secure: env.NODE_ENV === 'production',
+    secure: cookieSecure(req),
     sameSite: 'strict',
     path: '/api/v1/auth',
     maxAge: REFRESH_TTL_MS,
   });
 }
 
-export function clearRefreshCookie(res: Response): void {
-  res.clearCookie(REFRESH_COOKIE, { path: '/api/v1/auth' });
+export function clearRefreshCookie(res: Response, req?: Request): void {
+  res.clearCookie(REFRESH_COOKIE, {
+    httpOnly: true,
+    secure: cookieSecure(req),
+    sameSite: 'strict',
+    path: '/api/v1/auth',
+  });
 }
 
 /** 服务端存储刷新令牌（哈希），支持轮换与主动失效；user_id 关联 app_user.id */
