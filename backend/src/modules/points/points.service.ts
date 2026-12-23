@@ -4,7 +4,7 @@ import { env } from '../../config/env.js';
 import { gradeByVoltage } from '../../realtime/SnapshotService.js';
 import type { HistoryQuery, UpstreamClient } from '../../upstream/UpstreamClient.js';
 import type {
-  LevelConfig, Overview, PointDetail, PointHistory, PointSnapshot, Reading,
+  LevelConfig, LevelsSource, Overview, PointDetail, PointHistory, PointSnapshot, Reading,
   OfflineEvent, ScreenSnapshot,
 } from '../../shared/types.js';
 
@@ -26,14 +26,23 @@ export class PointsService {
   async readings(limit = 12): Promise<Reading[]> { return (await this.snapshot()).readings.slice(0, limit); }
   async offlineEvents(limit = 12): Promise<OfflineEvent[]> { return (await this.snapshot()).offlineEvents.slice(0, limit); }
 
-  /** 当前生效阈值：通道独立阈值优先，语义与桌面工具 levelsFor(deviceId) 一致 */
-  async levelsFor(deviceId: string): Promise<LevelConfig> {
+  /**
+   * 当前生效阈值与来源：上位机逐传感器上报优先（MQTT 模式 sensorConfigRet.alarmLevels），
+   * 其次链路配置的通道独立阈值，最后全局阈值（语义与桌面工具 levelsFor(deviceId) 一致）。
+   */
+  async effectiveLevels(deviceId: string): Promise<{ levels: LevelConfig; source: LevelsSource }> {
+    const reported = this.ctx.upstream.reportedLevels?.()[deviceId];
+    if (reported) return { levels: reported, source: 'device' };
     const doc = await this.ctx.params.get();
     for (const l of doc.links) {
       const s = l.slaves.find(x => x.deviceId === deviceId);
-      if (s?.levels) return s.levels;
+      if (s?.levels) return { levels: s.levels, source: 'channel' };
     }
-    return doc.global.levels;
+    return { levels: doc.global.levels, source: 'global' };
+  }
+
+  async levelsFor(deviceId: string): Promise<LevelConfig> {
+    return (await this.effectiveLevels(deviceId)).levels;
   }
 
   /**
@@ -42,12 +51,14 @@ export class PointsService {
    */
   async detail(id: string): Promise<PointDetail> {
     const point = await this.getPoint(id);
+    const eff = await this.effectiveLevels(id);
     return {
       point,
       trend: this.ctx.trend.recent(id, 120),
       stats: this.ctx.trend.stats(id, env.UPSTREAM_POLL_INTERVAL_MS),
       trendSeconds: Math.round(120 * env.UPSTREAM_POLL_INTERVAL_MS / 1000),
-      levels: await this.levelsFor(id),
+      levels: eff.levels,
+      levelsSource: eff.source,
       source: 'upstream-snapshot',
     };
   }

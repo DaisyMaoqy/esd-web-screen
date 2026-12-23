@@ -74,6 +74,28 @@ function grade(v: number, levels: LevelConfig): AlarmLevel {
   return 0;
 }
 
+/**
+ * 解析我方上位机上报的三级报警阈值（第三方上位机不发这些字段 → present=false，行为不变）。
+ * 兼容写法（见 docs/上位机报警阈值上报协议-v1.md）：
+ *   - 对象：`alarmLevels: { level1, level2, level3 }` 或 `levels: { level1, level2, level3 }`
+ *   - 平铺：消息/传感器对象上直接带 `level1`、`level2`、`level3`
+ * 显式 null / 空串 = 该传感器回退到链路独立阈值/全局阈值。
+ * 合法性口径同链路配置校验：0 < level1 < level2 < level3 ≤ 3000，单位 V（大屏按 |电压| 判级）。
+ */
+export function parseReportedLevels(o: AnyObj): { present: boolean; levels: LevelConfig | null; explicitNull: boolean } {
+  const hasNested = o.alarmLevels !== undefined || o.levels !== undefined;
+  const nested = o.alarmLevels !== undefined ? o.alarmLevels : o.levels;
+  const hasFlat = 'level1' in o || 'level2' in o || 'level3' in o;
+  if (!hasNested && !hasFlat) return { present: false, levels: null, explicitNull: false };
+  if (nested === null || nested === '') return { present: true, levels: null, explicitNull: true };
+  const src = hasNested && nested && typeof nested === 'object' && !Array.isArray(nested) ? obj(nested) : (hasFlat ? o : {});
+  const l1 = numOrNull(src.level1);
+  const l2 = numOrNull(src.level2);
+  const l3 = numOrNull(src.level3);
+  const ok = l1 !== null && l2 !== null && l3 !== null && l1 > 0 && l1 < l2 && l2 < l3 && l3 <= 3000;
+  return { present: true, levels: ok ? { level1: l1, level2: l2, level3: l3 } : null, explicitNull: false };
+}
+
 /** 一路模拟 IO 设备的最新状态（AnalogIoState.data[] 的一条） */
 interface IoState {
   ip: string;
@@ -119,6 +141,12 @@ export class MqttUpstreamClient implements UpstreamClient {
   private configuredSensors = new Set<string>();
   /** SensorStat 最近状态：key = sensorNumber */
   private statState = new Map<string, { code: number; name: string; at: number }>();
+  /**
+   * 上位机逐传感器上报的三级报警阈值：key = 点位主键 `${machineId}:${sensorNumber}`。
+   * 来自 sensorConfigRet 或 SensorData 里的 alarmLevels（我方上位机实现，见 docs/上位机报警阈值上报协议-v1.md）；
+   * 第三方上位机不发 → 这里为空，判级回退到链路独立阈值/全局阈值。
+   */
+  private pointLevels = new Map<string, LevelConfig>();
 
   /** 模拟 IO 最新状态：key = `${ip}:${port}` */
   private ioStates = new Map<string, IoState>();
@@ -363,6 +391,47 @@ export class MqttUpstreamClient implements UpstreamClient {
     return `${mid}:${rawSensorNumber}`;
   }
 
+  /**
+   * 应用报文里上报的三级阈值（SensorData / sensorConfigRet 的单个传感器对象）。
+   * 没带该字段 → 不动（兼容第三方上位机）；合法 → 更新；显式 null → 回退；不合法 → 警告并回退。
+   */
+  private applyReportedLevels(id: string, o: AnyObj, from: string): void {
+    const r = parseReportedLevels(o);
+    if (!r.present) return;
+    if (r.levels) {
+      const prev = this.pointLevels.get(id);
+      this.pointLevels.set(id, r.levels);
+      if (!prev || prev.level1 !== r.levels.level1 || prev.level2 !== r.levels.level2 || prev.level3 !== r.levels.level3) {
+        logger.info('mqtt_sensor_levels_updated', { pointId: id, levels: r.levels, from });
+      }
+      return;
+    }
+    if (this.pointLevels.delete(id)) logger.info('mqtt_sensor_levels_cleared', { pointId: id, from });
+    if (!r.explicitNull) {
+      logger.warn('mqtt_sensor_levels_invalid', {
+        pointId: id, from, hint: '阈值须满足 0 < level1 < level2 < level3 ≤ 3000（单位 V），已忽略并回退',
+      });
+    }
+  }
+
+  /** 上位机逐传感器上报的阈值（UpstreamClient 契约）：未上报的点位不在返回对象里 */
+  reportedLevels(): Record<string, LevelConfig> {
+    const out: Record<string, LevelConfig> = {};
+    for (const [id, lv] of this.pointLevels) out[id] = { ...lv };
+    return out;
+  }
+
+  /** 适配器内部判级用：上位机上报 > 链路独立阈值 > 全局阈值（与 SnapshotService / PointsService 同口径） */
+  private levelsOf(id: string): LevelConfig {
+    const rep = this.pointLevels.get(id);
+    if (rep) return rep;
+    for (const l of this.params.links) {
+      const s = l.slaves.find(x => x.deviceId === id);
+      if (s?.levels) return s.levels;
+    }
+    return this.params.global.levels;
+  }
+
   private ingestSensorData(m: AnyObj): void {
     const raw = str(m.sensorNumber, '');
     if (!raw) return;
@@ -370,6 +439,7 @@ export class MqttUpstreamClient implements UpstreamClient {
     const now = Date.now();
     this.machineOf.set(id, id.slice(0, id.length - raw.length - 1));
     this.noteSampleArrival(id, now);
+    this.applyReportedLevels(id, m, 'SensorData');
     const meta = this.meta.get(id);
     const name = str(m.name) || meta?.name || raw;
     const lineId = str(m.lineId) || meta?.lineId || '';
@@ -445,7 +515,7 @@ export class MqttUpstreamClient implements UpstreamClient {
       this.recordHistory(id, {
         t: point.updatedAt,
         v: point.fieldV,
-        level: grade(point.fieldV, this.params.global.levels),
+        level: grade(point.fieldV, this.levelsOf(id)),
         temperature: point.temperature,
         humidity: point.humidity,
       });
@@ -556,6 +626,8 @@ export class MqttUpstreamClient implements UpstreamClient {
         machineId: mid,
       });
       this.configuredSensors.add(id);
+      // 我方上位机在此上报每传感器三级阈值（alarmLevels / levels / 平铺 level1~3）；第三方无此字段则不动
+      this.applyReportedLevels(id, s, 'sensorConfigRet');
     }
     logger.info('mqtt_sensor_config_ready', { count: Object.keys(sensors).length });
   }
@@ -661,14 +733,13 @@ export class MqttUpstreamClient implements UpstreamClient {
 
   async fetchSnapshot(): Promise<UpstreamSnapshot> {
     const now = Date.now();
-    const levels = this.params.global.levels;
     const points: PointSnapshot[] = [...this.latest.values()].map(p => {
       const seen = this.lastSeen.get(p.id) ?? 0;
       const fresh = now - seen <= env.MQTT_ONLINE_TIMEOUT_MS;
       // 断链时整体降级：保留最后值但标记离线，避免界面闪空
       const online = this.connected && p.online && fresh;
       const hasValue = Number.isFinite(p.fieldV);
-      const derived: FanStatus = !online || !hasValue ? 'fault' : grade(p.fieldV, levels) > 0 ? 'run' : 'stop';
+      const derived: FanStatus = !online || !hasValue ? 'fault' : grade(p.fieldV, this.levelsOf(p.id)) > 0 ? 'run' : 'stop';
       // 真实 DO 状态优先：手动/自动下发后设备回传的工况要能显示出来
       const fanStatus = this.fanStatusFromDo(p.id) ?? derived;
       return { ...p, online, fanStatus };
@@ -709,7 +780,7 @@ export class MqttUpstreamClient implements UpstreamClient {
       if (Number.isFinite(to) && t > to) return false;
       return true;
     });
-    return rows.slice(-Math.max(1, q.limit)).map(r => ({ ...r, level: grade(r.v, this.params.global.levels) }));
+    return rows.slice(-Math.max(1, q.limit)).map(r => ({ ...r, level: grade(r.v, this.levelsOf(q.pointId)) }));
   }
 
   /** 工艺参数：MQTT 协议无参数接口，权威源是本机 DATA_DIR 的 JSON（见 loadParams/persistParams） */

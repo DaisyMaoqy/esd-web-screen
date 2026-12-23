@@ -8,7 +8,7 @@ import { logger } from '../shared/logger.js';
 import { clockCN } from '../shared/time.js';
 import { env } from '../config/env.js';
 import { CadenceController } from './CadenceController.js';
-import type { AcqConfigDoc, AlarmLevel, FanStatus, LevelConfig, PointSnapshot, Reading, ScreenSnapshot } from '../shared/types.js';
+import type { AcqConfigDoc, AlarmLevel, FanStatus, LevelConfig, LevelsSource, PointSnapshot, Reading, ScreenSnapshot } from '../shared/types.js';
 
 const LEVEL_LABEL = ['无', '一级', '二级', '三级'];
 /** 风机三态：run=报警运行（变红转动）/ stop=正常待机（不转）/ fault=无值停机（置灰） */
@@ -23,6 +23,7 @@ interface DemoPoint {
   name: string;
   valueV: number;
   levels: LevelConfig;
+  levelsSource: 'channel' | 'global';
 }
 
 
@@ -160,6 +161,7 @@ export class SnapshotService {
           name: raw.trim() || `S${s.slave}`,
           valueV: this.demoValueV(s.slave + (link.linkId.length % 7) * 13),
           levels: s.levels ?? fallback,
+          levelsSource: s.levels ? 'channel' : 'global',
         });
       }
     }
@@ -181,6 +183,21 @@ export class SnapshotService {
       for (const l of doc.links) {
         for (const s of l.slaves) if (s.levels) channelLevels.set(s.deviceId, s.levels);
       }
+      /**
+       * 上位机逐传感器上报的三级阈值（MQTT 模式：我方上位机在 sensorConfigRet / SensorData 里带 alarmLevels）。
+       * 优先级最高；第三方上位机不报 → 此表为空，行为与原逻辑一致（链路独立阈值 → 全局阈值）。
+       */
+      const reportedLevels = new Map<string, LevelConfig>(
+        Object.entries(this.upstream.reportedLevels?.() ?? {}),
+      );
+      const levelsForPoint = (id: string, demo?: DemoPoint): { levels: LevelConfig; source: LevelsSource } => {
+        const rep = reportedLevels.get(id);
+        if (rep) return { levels: rep, source: 'device' };
+        if (demo) return { levels: demo.levels, source: demo.levelsSource };
+        const ch = channelLevels.get(id);
+        if (ch) return { levels: ch, source: 'channel' };
+        return { levels: cfg.levels, source: 'global' };
+      };
       /**
        * 模拟模式（演示用）：链路勾了「模拟模式」后，这条链路的每个从站都作为一条「模拟点位」
        * 同步出现在大屏上，值按剧本动态变化（爬升→三级报警→回落→负压），不需要填任何电压、
@@ -221,8 +238,10 @@ export class SnapshotService {
         const sim = d != null;
         const fieldV = d ? d.valueV : p.fieldV;
         const online = sim ? true : p.online;
+        // 本级生效阈值：上位机上报 > 通道独立阈值 > 全局阈值
+        const lv = levelsForPoint(p.id, d);
         // 滞回 + 连续帧确认：阈值附近来回抖不会反复刷告警（详见 stableLevel）
-        const level = this.stableLevel(p.id, fieldV, d?.levels ?? channelLevels.get(p.id) ?? cfg.levels);
+        const level = this.stableLevel(p.id, fieldV, lv.levels);
         // 风机工况默认按静电压派生：无值/离线→停机置灰；报警→运行变红转动；正常→待机不转
         const noValue = !online || fieldV == null || !Number.isFinite(fieldV);
         const derived: FanStatus = noValue ? 'fault' : level > 0 ? 'run' : 'stop';
@@ -235,6 +254,8 @@ export class SnapshotService {
           ...(sim ? { simulated: true } : {}),
           level,
           levelLabel: LEVEL_LABEL[level],
+          levels: lv.levels,
+          levelsSource: lv.source,
           fanStatus,
           fanLabel: FAN_LABEL[fanStatus],
         };
@@ -243,7 +264,7 @@ export class SnapshotService {
       // 同名却解析出不同阈值者标记为歧义（null），读数回落全局，避免误染同名通道。
       const levelsByName = new Map<string, LevelConfig | null>();
       for (const p of points) {
-        const lv = demoById.get(p.id)?.levels ?? channelLevels.get(p.id) ?? cfg.levels;
+        const lv = p.levels ?? levelsForPoint(p.id, demoById.get(p.id)).levels;
         const prev = levelsByName.get(p.name);
         if (prev === null) continue;
         if (prev === undefined) { levelsByName.set(p.name, lv); continue; }

@@ -8,6 +8,8 @@ export interface PointSnapshot {
   /** true = 该点位当前显示「模拟模式」的演示值 */
   simulated?: boolean;
   fieldV: number; level: AlarmLevel; levelLabel: string;
+  /** 该点位当前生效的三级报警阈值（上位机上报 > 链路独立阈值 > 全局阈值） */
+  levels?: LevelConfig; levelsSource?: LevelsSource;
   fanStatus: FanStatus; fanLabel: string; online: boolean;
   temperature: number | null; humidity: number | null; updatedAt: string;
 }
@@ -36,6 +38,8 @@ export interface Overview {
   pushIntervalMs?: number;
 }
 export interface LevelConfig { level1: number; level2: number; level3: number }
+/** 三级报警阈值来源：device=上位机逐传感器上报；channel=链路配置独立阈值；global=全局阈值 */
+export type LevelsSource = 'device' | 'channel' | 'global';
 export interface BuzzerConfig { enabled: boolean; lv1: boolean; lv2: boolean; lv3: boolean }
 export interface GlobalConfig { levels: LevelConfig; buzzer: BuzzerConfig }
 export interface RelayConfig {
@@ -128,7 +132,7 @@ export interface TrendStats {
 /** GET /points/:id/detail：趋势来自第三方快照的内存滚动缓存，不落库 */
 export interface PointDetail {
   point: PointSnapshot; trend: TrendPoint[]; stats: TrendStats;
-  trendSeconds: number; levels: LevelConfig; source: 'upstream-snapshot';
+  trendSeconds: number; levels: LevelConfig; levelsSource?: LevelsSource; source: 'upstream-snapshot';
 }
 export interface HistoryRow {
   t: string; v: number; level: AlarmLevel;

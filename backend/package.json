@@ -18,6 +18,7 @@
     "test:mqtt:params": "tsx tests/mqtt-params.mts",
     "test:mqtt:command": "tsx tests/mqtt-command.mts",
     "test:alarm": "tsx tests/alarm-hysteresis.mts",
+    "test:levels": "tsx tests/alarm-levels.mts",
     "test:sse": "tsx tests/sse-backpressure.mts",
     "probe:mqtt": "tsx tools/mqtt-probe.mts",
     "test:mysql": "tsx tests/mysql-store.mts",

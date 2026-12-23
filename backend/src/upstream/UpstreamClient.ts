@@ -1,4 +1,4 @@
-import type { HistoryRow, LiveTopology, RelayConfig, UpstreamParams, UpstreamSnapshot } from '../shared/types.js';
+import type { HistoryRow, LevelConfig, LiveTopology, RelayConfig, UpstreamParams, UpstreamSnapshot } from '../shared/types.js';
 
 export type FanCommand = 'run' | 'stop';
 
@@ -82,6 +82,12 @@ export interface UpstreamClient {
   onData?(cb: () => void): () => void;
   /** 可选：实时拓扑（实时链路 / 厂区 / 继电器 IO 状态，仅 mqtt 实现，挂在快照的 topology） */
   liveTopology?(): LiveTopology;
+  /**
+   * 可选：上位机逐传感器上报的各级报警阈值（key = 点位主键 `${machineId}:${sensorNumber}`）。
+   * 仅 MQTT 适配器实现（来自 sensorConfigRet / SensorData 的 alarmLevels 字段）；
+   * 未上报的点位不出现在返回对象里，由调用方回退到链路独立阈值 / 全局阈值。
+   */
+  reportedLevels?(): Record<string, LevelConfig>;
   /**
    * 可选：把一条采样写进历史缓冲（仅推模式实现）。
    * 真实采集由适配器自己写入；演示/模拟点位没有真实报文，由 SnapshotService 每帧补写，

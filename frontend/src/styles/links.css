@@ -49,6 +49,9 @@
 .lk-levels .lv1{border-color:rgba(var(--lv-1-rgb),.5);color:var(--lv-1)}
 .lk-levels .lv2{border-color:rgba(var(--lv-2-rgb),.5);color:var(--lv-2)}
 .lk-levels .lv3{border-color:rgba(var(--lv-3-rgb),.5);color:var(--lv-3)}
+/* 上位机上报的三级阈值（只读回填，优先级最高） */
+.lk-levels.reported em{font-style:normal;color:var(--text-dim);font-size:var(--fs-xs);margin-right:2px}
+.lk-levels.reported b{display:inline-block;min-width:42px;text-align:center;padding:2px 6px;border:1px solid rgba(var(--line-rgb),.2);border-radius:3px;font-size:var(--fs-sm);font-weight:600;background:rgba(10,30,53,.6)}
 .lk-slave .btn.danger{margin-left:auto;padding:var(--sp-1) var(--sp-3)}
 .lk-head-add{padding:var(--sp-1) var(--sp-3);font-size:var(--fs-sm);border:1px dashed var(--line-2);border-radius:var(--r-sm);white-space:nowrap}
 .lk-add-slave{align-self:flex-start;padding:var(--sp-1) var(--sp-4);border-style:dashed}

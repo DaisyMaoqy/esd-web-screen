@@ -320,6 +320,9 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
                 <div className="lk-slaves">
                   {l.slaves.map((s, ci) => {
                     const parts = splitLabel(s.label, draft.areas);
+                    // 上位机通过 sensorConfigRet.alarmLevels 逐传感器上报的三级阈值：只读回填，实际判级以它为准
+                    const snapPoint = snapshot?.points.find(p => p.id === s.deviceId);
+                    const reported = snapPoint?.levelsSource === 'device' ? snapPoint.levels : undefined;
                     return (
                       <div className="lk-slave" key={`${l.linkId}-${ci}`}>
                         <span className="lk-slave-tag">从站</span>
@@ -337,18 +340,28 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
                         <input className="lk-device-id" value={s.deviceId} maxLength={32}
                           placeholder="如 ESD-01" title="通道 ID，全局唯一；勾了「模拟模式」时它会作为模拟点位的主键出现在大屏上"
                           onChange={e => patchChannel(li, ci, { deviceId: e.target.value })} />
-                        <label className="chk"><input type="checkbox" checked={s.levels !== null}
-                          onChange={e => patchChannel(li, ci, { levels: e.target.checked ? { ...globalLevels } : null })} />独立阈值</label>
-                        {s.levels && (
-                          <span className="lk-levels">
-                            <input type="number" className="lv1" min={1} max={3000} value={s.levels.level1}
-                              onChange={e => patchChannel(li, ci, { levels: { ...s.levels!, level1: Number(e.target.value) } })} />
-                            <input type="number" className="lv2" min={1} max={3000} value={s.levels.level2}
-                              onChange={e => patchChannel(li, ci, { levels: { ...s.levels!, level2: Number(e.target.value) } })} />
-                            <input type="number" className="lv3" min={1} max={3000} value={s.levels.level3}
-                              onChange={e => patchChannel(li, ci, { levels: { ...s.levels!, level3: Number(e.target.value) } })} />
+                        {reported ? (
+                          <span className="lk-levels reported"
+                            title="该传感器三级报警阈值由上位机上报（alarmLevels），实际判级以此为准，此处只读回填；链路独立阈值与全局阈值不再对生效">
+                            <em>设备上报</em>
+                            <b className="lv1">{reported.level1}</b>
+                            <b className="lv2">{reported.level2}</b>
+                            <b className="lv3">{reported.level3}</b>
                           </span>
-                        )}
+                        ) : <>
+                          <label className="chk"><input type="checkbox" checked={s.levels !== null}
+                            onChange={e => patchChannel(li, ci, { levels: e.target.checked ? { ...globalLevels } : null })} />独立阈值</label>
+                          {s.levels && (
+                            <span className="lk-levels">
+                              <input type="number" className="lv1" min={1} max={3000} value={s.levels.level1}
+                                onChange={e => patchChannel(li, ci, { levels: { ...s.levels!, level1: Number(e.target.value) } })} />
+                              <input type="number" className="lv2" min={1} max={3000} value={s.levels.level2}
+                                onChange={e => patchChannel(li, ci, { levels: { ...s.levels!, level2: Number(e.target.value) } })} />
+                              <input type="number" className="lv3" min={1} max={3000} value={s.levels.level3}
+                                onChange={e => patchChannel(li, ci, { levels: { ...s.levels!, level3: Number(e.target.value) } })} />
+                            </span>
+                          )}
+                        </>}
                         <button className="btn danger" title="删除此从站通道" onClick={() => removeChannel(li, ci)}>删除</button>
                       </div>
                     );

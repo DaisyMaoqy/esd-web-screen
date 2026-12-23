@@ -16,6 +16,10 @@ export interface PointSnapshot {
   fieldV: number;
   level: AlarmLevel;
   levelLabel: string;
+  /** 该点位当前生效的三级报警阈值（上位机上报 > 链路独立阈值 > 全局阈值） */
+  levels?: LevelConfig;
+  /** 生效阈值来源：device=上位机上报；channel=链路配置独立阈值；global=全局阈值 */
+  levelsSource?: LevelsSource;
   fanStatus: FanStatus;
   fanLabel: string;
   online: boolean;
@@ -23,6 +27,9 @@ export interface PointSnapshot {
   humidity: number | null;
   updatedAt: string;
 }
+
+/** 阈值来源：上位机逐传感器上报 / 链路配置独立阈值 / 全局阈值 */
+export type LevelsSource = 'device' | 'channel' | 'global';
 
 export interface Reading {
   id: string;
@@ -328,6 +335,8 @@ export interface PointDetail {
   /** 最近 120 秒（按轮询周期 × 趋势点数估算），前端标题展示用 */
   trendSeconds: number;
   levels: LevelConfig;
+  /** 三级阈值来源：device=上位机上报；channel=链路配置独立阈值；global=全局阈值 */
+  levelsSource?: LevelsSource;
   source: 'upstream-snapshot';
 }
 

@@ -28,15 +28,17 @@
 .storage-info td{padding:2px 4px}
 .storage-info td:last-child{text-align:right;color:var(--text-strong);font-variant-numeric:tabular-nums}
 .storage-info small{display:block;margin-top:4px;color:var(--text-faint);font-size:var(--fs-micro)}
+/* 报警阈值来源标记（上位机上报时附在数值后） */
+.storage-info .lv-src{color:var(--text-dim);font-size:var(--fs-micro)}
 
 /* 趋势图（SVG 自绘，无第三方图表依赖） */
 .chart-panel{flex:1;min-height:0;background:rgba(9,43,72,.6);border:1px solid var(--line-1);border-radius:var(--r-lg);padding:12px 14px;display:flex;flex-direction:column;min-width:0}
 .chart-title{flex:none;font-size:var(--fs-sm);color:var(--text-label);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:12px}
 .chart-title span{white-space:nowrap}
-.trend-chart{position:relative;width:100%;height:230px;flex:1;}
+.trend-chart{position:relative;width:100%;height:230px;flex:1;min-width:0;min-height:120px}
 .tc-svg{display:block;width:100%;height:100%}
-.tc-ytick{position:absolute;left:0;width:54px;text-align:right;transform:translateY(-50%);font-size:var(--fs-micro);color:var(--text-label);pointer-events:none}
-.tc-xtick{position:absolute;bottom:0;transform:translateX(-50%);font-size:var(--fs-micro);color:var(--text-label);white-space:nowrap;pointer-events:none}
+/* 轴标签画在 SVG 里，随容器尺寸等比定位，窄屏也不会被裁 */
+.tc-ylabel,.tc-xlabel{font-size:10px;fill:var(--text-label);font-variant-numeric:tabular-nums;pointer-events:none;user-select:none}
 .tc-tip{position:absolute;transform:translate(-50%,-112%);min-width:120px;padding:6px 9px;background:rgba(6,20,42,.94);border:1px solid #1d5b9e;color:#d8ecff;font-size:var(--fs-xs);line-height:var(--lh-loose);pointer-events:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .tc-tip b{color:var(--lv-0);font-size:var(--fs-sm)}
 .tc-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-dim);font-size:var(--fs-md);pointer-events:none}

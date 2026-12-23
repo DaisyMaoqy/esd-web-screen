@@ -14,6 +14,8 @@ interface Props {
 
 type Tab = 'realtime' | 'history';
 const LVN = ['正常', '一级', '二级', '三级'];
+/** 生效阈值来源说明（点位详情「报警阈值」行用） */
+const LEVELS_SRC: Record<string, string> = { device: '上位机上报', channel: '链路独立阈值', global: '全局阈值' };
 /** 设备统计数值：不带正号（正峰值/负峰值/平均值统一按原值显示，负值保留 '-'） */
 const fmtV = (v: number | null): string => v == null ? '--' : `${Math.round(v).toLocaleString('en-US')} V`;
 /** 温湿度保留一位小数（设备上报的是长浮点，如 24.43436050415） */
@@ -192,6 +194,14 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
                   <tr><td>负峰值</td><td>{fmtV(stats?.min ?? null)}</td></tr>
                   <tr><td>平均值</td><td>{fmtV(stats?.avg ?? null)}</td></tr>
                   <tr><td>最高等级</td><td>{stats ? LVN[stats.maxLevel] : '--'}</td></tr>
+                  <tr title={detail?.levelsSource ? `阈值来源：${LEVELS_SRC[detail.levelsSource] ?? detail.levelsSource}` : undefined}>
+                    <td>报警阈值</td>
+                    <td>{detail?.levels
+                      ? `${detail.levels.level1} / ${detail.levels.level2} / ${detail.levels.level3} V`
+                      : '--'}
+                      {detail?.levelsSource === 'device' && <span className="lv-src">（上位机上报）</span>}
+                    </td>
+                  </tr>
                 </tbody></table>
                 {SHOW_HELP_TEXT && <small>服务运行期内存统计，重启后重新累计</small>}
               </div>
