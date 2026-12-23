@@ -31,14 +31,17 @@ export function useMarquee() {
     const measure = () => {
       const head = box.querySelector('thead');
       const headH = head ? head.getBoundingClientRect().height : 26;
-      const rows = body.querySelectorAll('tr').length || 1;
+      // 真实数据行数；只有一行「暂无…」空态占位时算 0 行：不参与平分、也不该触发跑马灯（否则空态被复制成两条）
+      const dataRows = body.querySelector('td.tbl-empty') ? 0 : body.querySelectorAll('tr').length;
+      const rows = dataRows || 1;
       // 留 2px 余量，避免亚像素误差把最后一行压出 1px 触发滚动
       const avail = Math.max(0, box.clientHeight - headH - 2);
       const fit = avail > 0 ? avail / rows : 0;
       const rowH = Math.max(17, Math.min(26, fit || 24));
       box.style.setProperty('--row-h', `${rowH.toFixed(1)}px`);
       // 写变量后读一次 scrollHeight，确保拿到的是新行高下的真实高度
-      setLoop(body.scrollHeight > box.clientHeight + 2);
+      // 没有数据行时不复制滚动副本：否则空态提示会被复制成两条
+      setLoop(dataRows > 0 && body.scrollHeight > box.clientHeight + 2);
     };
     measure();
     // box 高度变化（窗口/版面变化）+ table 高度变化（行数增减）都要重算；
