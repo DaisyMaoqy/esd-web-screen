@@ -42,13 +42,17 @@ if errorlevel 1 (
 )
 
 echo.
-echo [3/4] Making the zip copy of that tar...
+echo [3/4] Repacking the tar content files into a zip...
 echo   output: %ZIP%
-REM Compress-Archive only reads the tar, so the tar stays as the source package
-REM and the zip is its delivery copy (same bytes, just wrapped).
-powershell -NoProfile -Command "Compress-Archive -LiteralPath '%TAR%' -DestinationPath '%ZIP%' -CompressionLevel Optimal -Force -ErrorAction Stop"
+REM The zip is built from the tar's CONTENT files (index.json / manifest.json /
+REM blobs/...), not by putting the tar inside a zip. The tar itself is untouched.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\tar-to-zip.ps1" -Tar "%TAR%" -Zip "%ZIP%"
+if errorlevel 1 (
+  echo [ERROR] tar-to-zip failed. The tar is intact: %TAR%
+  exit /b 1
+)
 if not exist "%ZIP%" (
-  echo [ERROR] Compress-Archive failed. The tar is intact: %TAR%
+  echo [ERROR] zip not created. The tar is intact: %TAR%
   exit /b 1
 )
 
@@ -58,9 +62,11 @@ dir /b dist-docker\esd-web-screen-images-*.tar
 dir /b dist-docker\esd-web-screen-images-*.zip
 
 echo.
-echo Note: the .tar is the docker save source, the .zip is the same file zipped for sending.
-echo       Hand over the zip; the receiver unzips it, then runs:
-echo         docker load -i esd-web-screen-images-^<timestamp^>.tar
+echo Note: the .tar is the docker save source and stays; the .zip holds the same
+echo       content files (index.json / manifest.json / blobs/...).
+echo       Hand over either one; the receiver can load the tar directly, or from
+echo       the zip: unzip, then  tar -cf x.tar -C ^<unzip-dir^> .  and
+echo         docker load -i x.tar
 echo       Historical packages are kept, never overwritten.
 echo       Also copy docker-compose.yml / .env.demo / .env.example / README.md from dist-docker.
 echo.

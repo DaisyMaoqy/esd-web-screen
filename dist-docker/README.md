@@ -7,7 +7,7 @@
 | 文件 | 说明 |
 |---|---|
 | `esd-web-screen-images-YYYYMMDDHHMMSS.tar` | 离线镜像（约 85MB），`docker save` 原包，含前端 Nginx 镜像 + 后端 Node 镜像；**`docker load` 直接用这个** |
-| `esd-web-screen-images-YYYYMMDDHHMMSS.zip` | 同一个 tar 的 zip 副本（体积几乎相同），发送用；只拿到 zip 时先解压。文件名带构建时间戳，历史包保留不覆盖 |
+| `esd-web-screen-images-YYYYMMDDHHMMSS.zip` | 同一个 tar 的 zip 版：由 tar 的**内容文件**（`index.json` / `manifest.json` / `blobs/…`）重打包，发送用；只拿到 zip 时按下面第 2 步还原成 tar。文件名带构建时间戳，历史包保留不覆盖 |
 | `docker-compose.yml` | 离线部署专用编排（已移除 build 段，只加载预构建镜像） |
 | `.env.demo` | **演示配置**：密码/JWT 密钥已填好固定演示值，开箱即用（非生产） |
 | `.env.example` | 空白模板，生产部署用，需自行填写全部密钥 |
@@ -19,9 +19,10 @@
 
 1. 将本目录所有文件拷到目标机同一文件夹。
 
-2. 载入镜像（拿到的是 zip 就先解压，包里也有现成的 tar）：
+2. 载入镜像（拿到的是 zip 就先还原成 tar，包里也有现成的 tar）：
    ```powershell
-   Expand-Archive -LiteralPath esd-web-screen-images-YYYYMMDDHHMMSS.zip -DestinationPath .   # 只拿到 zip 时
+   Expand-Archive -LiteralPath esd-web-screen-images-YYYYMMDDHHMMSS.zip -DestinationPath img   # 只拿到 zip 时
+   tar -cf esd-web-screen-images-YYYYMMDDHHMMSS.tar -C img .
    docker load -i esd-web-screen-images-YYYYMMDDHHMMSS.tar
    ```
    （把 `YYYYMMDDHHMMSS` 换成实际文件名的时间戳，如 `esd-web-screen-images-20261222170440`；只拷最新时间戳的那个包。Linux 用 `unzip`，Windows 也可直接右键「全部解压缩」）

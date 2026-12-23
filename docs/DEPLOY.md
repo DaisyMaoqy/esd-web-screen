@@ -55,11 +55,12 @@ curl http://127.0.0.1:8080/api/v1/params/state   # 参数来源/版本/可写状
 docker build -f backend/Dockerfile -t esd-web-screen-backend:1.0.0 backend
 docker build -f deploy/frontend.Dockerfile -t esd-web-screen-frontend:1.0.0 .
 docker save esd-web-screen-backend:1.0.0 esd-web-screen-frontend:1.0.0 -o esd-web-screen-images.tar
-# tar 是源件（docker load 只认它），另压一份同名 zip 当发送件
-Compress-Archive -LiteralPath esd-web-screen-images.tar -DestinationPath esd-web-screen-images.zip
+# tar 是源件（docker load 只认它），再用它的内容文件重打成同名 zip 当发送件
+powershell -ExecutionPolicy Bypass -File scripts/tar-to-zip.ps1 -Tar esd-web-screen-images.tar -Zip esd-web-screen-images.zip
 
-# 部署机：直接 load tar；只拿到 zip 就先解压
-Expand-Archive -LiteralPath esd-web-screen-images.zip -DestinationPath .
+# 部署机：直接 load tar；只拿到 zip 就先还原成 tar
+Expand-Archive -LiteralPath esd-web-screen-images.zip -DestinationPath img
+tar -cf esd-web-screen-images.tar -C img .
 docker load -i esd-web-screen-images.tar
 
 # 部署机：仍需源码目录（compose 里前端 context: . 要 COPY deploy/nginx.conf），
