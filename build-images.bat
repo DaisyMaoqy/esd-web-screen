@@ -42,23 +42,26 @@ if errorlevel 1 (
 )
 
 echo.
-echo [3/4] Compressing to zip...
+echo [3/4] Making the zip copy of that tar...
 echo   output: %ZIP%
+REM Compress-Archive only reads the tar, so the tar stays as the source package
+REM and the zip is its delivery copy (same bytes, just wrapped).
 powershell -NoProfile -Command "Compress-Archive -LiteralPath '%TAR%' -DestinationPath '%ZIP%' -CompressionLevel Optimal -Force -ErrorAction Stop"
 if not exist "%ZIP%" (
-  echo [ERROR] Compress-Archive failed. The tar is kept: %TAR%
+  echo [ERROR] Compress-Archive failed. The tar is intact: %TAR%
   exit /b 1
 )
-REM Only the zip is delivered; drop the bare tar to avoid shipping 2x the bytes.
-del /q "%TAR%"
 
 echo.
-echo [4/4] Done. Image packages in dist-docker:
+echo [4/4] Done. Both files are kept in dist-docker:
+dir /b dist-docker\esd-web-screen-images-*.tar
 dir /b dist-docker\esd-web-screen-images-*.zip
 
 echo.
-echo Note: historical packages are kept. Hand over only the newest zip.
-echo       Unzip it first, then run: docker load -i esd-web-screen-images-^<timestamp^>.tar
+echo Note: the .tar is the docker save source, the .zip is the same file zipped for sending.
+echo       Hand over the zip; the receiver unzips it, then runs:
+echo         docker load -i esd-web-screen-images-^<timestamp^>.tar
+echo       Historical packages are kept, never overwritten.
 echo       Also copy docker-compose.yml / .env.demo / .env.example / README.md from dist-docker.
 echo.
 pause

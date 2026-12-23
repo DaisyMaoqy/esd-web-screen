@@ -55,10 +55,10 @@ curl http://127.0.0.1:8080/api/v1/params/state   # 参数来源/版本/可写状
 docker build -f backend/Dockerfile -t esd-web-screen-backend:1.0.0 backend
 docker build -f deploy/frontend.Dockerfile -t esd-web-screen-frontend:1.0.0 .
 docker save esd-web-screen-backend:1.0.0 esd-web-screen-frontend:1.0.0 -o esd-web-screen-images.tar
-# 交付一律发 zip，不发裸 tar
+# tar 是源件（docker load 只认它），另压一份同名 zip 当发送件
 Compress-Archive -LiteralPath esd-web-screen-images.tar -DestinationPath esd-web-screen-images.zip
 
-# 部署机：解压后导入镜像
+# 部署机：直接 load tar；只拿到 zip 就先解压
 Expand-Archive -LiteralPath esd-web-screen-images.zip -DestinationPath .
 docker load -i esd-web-screen-images.tar
 

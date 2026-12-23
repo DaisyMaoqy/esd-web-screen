@@ -147,11 +147,11 @@ docker compose build
 内网隔离环境无法拉基础镜像时，本机导出镜像包随源码一起交付：
 
 ```powershell
-# 本机导出（交付一律发 zip，zip 内是 docker save 的 tar）
+# 本机导出：tar 是源件，另压一份同名 zip 当发送件，两份都留着
 docker save esd-web-screen-backend:1.0.0 esd-web-screen-frontend:1.0.0 -o esd-web-screen-images.tar
 Compress-Archive -LiteralPath esd-web-screen-images.tar -DestinationPath esd-web-screen-images.zip
 
-# 目标机解压后导入
+# 目标机：直接 load tar；只拿到 zip 就先解压
 Expand-Archive -LiteralPath esd-web-screen-images.zip -DestinationPath .
 docker load -i esd-web-screen-images.tar
 ```
