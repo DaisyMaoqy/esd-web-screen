@@ -16,6 +16,8 @@ type Tab = 'realtime' | 'history';
 const LVN = ['正常', '一级', '二级', '三级'];
 /** 生效阈值来源说明（点位详情「报警阈值」行用） */
 const LEVELS_SRC: Record<string, string> = { device: '上位机上报', channel: '链路独立阈值', global: '全局阈值' };
+/** 风机阈值来源（analogIoBindingsRet.thresholdMode） */
+const FAN_MODE: Record<string, string> = { manual: '手动阈值', 'follow-alarm-level3': '跟随三级报警' };
 /** 设备统计数值：不带正号（正峰值/负峰值/平均值统一按原值显示，负值保留 '-'） */
 const fmtV = (v: number | null): string => v == null ? '--' : `${Math.round(v).toLocaleString('en-US')} V`;
 /** 温湿度保留一位小数（设备上报的是长浮点，如 24.43436050415） */
@@ -72,6 +74,17 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
     }
     return '';
   })();
+  // 该点位在实时拓扑里的传感器 + 它绑定的继电器设备（DO 绑定 / 启停阈值 / 设备参数全部来自上位机上报）
+  const live = (() => {
+    for (const l of snapshot?.topology?.links ?? []) {
+      const s = l.sensors.find(x => x.id === pointId);
+      if (s) return s;
+    }
+    return null;
+  })();
+  const ioDev = live?.ioDevice
+    ? (snapshot?.topology?.ioDevices ?? []).find(d => `${d.ip}:${d.port}` === live.ioDevice) ?? null
+    : null;
 
   useEffect(() => {
     if (!pointId) return;
@@ -199,8 +212,37 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
                     <td>{detail?.levels
                       ? `${detail.levels.level1} / ${detail.levels.level2} / ${detail.levels.level3} V`
                       : '--'}
-                      {detail?.levelsSource === 'device' && <span className="lv-src">（上位机上报）</span>}
+                      <span className="lv-src">（{LEVELS_SRC[detail?.levelsSource ?? 'global'] ?? '全局阈值'}）</span>
                     </td>
+                  </tr>
+                  {/* 以下三行全部来自上位机实时上报（analogIoBindingsRet / AnalogIoState），未上报就写「未上报」，不填默认值 */}
+                  <tr title="上位机 analogIoBindingsRet 上报的 DO 绑定：哪个 DO 通道、挂在哪台继电器串口服务器上">
+                    <td>DO 绑定</td>
+                    <td>{live
+                      ? (live.doChannel ? `DO${live.doChannel} · ${live.ioDevice ?? '—'}` : '未绑定')
+                      : '--'}</td>
+                  </tr>
+                  <tr title="设备侧维护的风机启停阈值：analogIoBindingsRet.threshold（启动/动作）/ stopThreshold（停止/释放）">
+                    <td>风机阈值</td>
+                    <td>{live && (live.fanStartV != null || live.fanStopV != null)
+                      ? `${live.fanStartV ?? '—'} / ${live.fanStopV ?? '—'} V${live.fanThresholdMode ? `（${FAN_MODE[live.fanThresholdMode] ?? live.fanThresholdMode}）` : ''}`
+                      : '未上报'}</td>
+                  </tr>
+                  <tr title="AnalogIoState 上报的继电器实时状态；设备参数（启用、从站、DO 路、常闭反转、超时、重连）由桌面端决定，上报了才显示">
+                    <td>继电器</td>
+                    <td>{ioDev
+                      ? [
+                          `${ioDev.ip}:${ioDev.port}`,
+                          ioDev.connected ? '已连接' : '未连接',
+                          ioDev.slaveId != null ? `从站 ${ioDev.slaveId}` : null,
+                          ioDev.channel != null ? `DO 路 ${ioDev.channel}` : null,
+                          ioDev.invertLogic != null || ioDev.reverseDirection != null
+                            ? (ioDev.invertLogic ?? ioDev.reverseDirection) ? '常闭' : '常开'
+                            : null,
+                          ioDev.connectTimeoutMs != null ? `超时 ${ioDev.connectTimeoutMs}ms` : null,
+                          ioDev.reconnectMs != null ? `重连 ${ioDev.reconnectMs}ms` : null,
+                        ].filter(Boolean).join(' · ')
+                      : (live?.ioDevice ? `${live.ioDevice} · 未上报状态` : '--')}</td>
                   </tr>
                 </tbody></table>
                 {SHOW_HELP_TEXT && <small>服务运行期内存统计，重启后重新累计</small>}

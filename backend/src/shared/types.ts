@@ -234,6 +234,8 @@ export interface LiveSensor {
   fanStopV?: number | null;
   /** 风机阈值来源：manual=桌面端手动阈值，follow-alarm-level3=跟随三级报警；未上报为 null */
   fanThresholdMode?: string | null;
+  /** 该传感器**设备上报**的三级报警阈值（sensorConfigRet.alarmLevels）；未上报为 null */
+  alarmLevels?: { level1: number; level2: number; level3: number } | null;
 }
 
 /** 一路 DO 通道的绑定关系（analogIoBindingsRet） */

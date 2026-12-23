@@ -1045,6 +1045,8 @@ export class MqttUpstreamClient implements UpstreamClient {
         fanStartV: bind?.start ?? null,
         fanStopV: bind?.stop ?? null,
         fanThresholdMode: bind?.mode ?? null,
+        // 上位机逐传感器上报的三级报警阈值（alarmLevels）：报了才带出来，没报留 null 由网页回落到全局阈值
+        alarmLevels: this.pointLevels.get(id) ?? null,
       });
     }
     sensors.sort((a, b) =>

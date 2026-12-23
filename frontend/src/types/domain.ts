@@ -92,6 +92,8 @@ export interface LiveSensor {
   ageMs: number | null; doChannel: number | null; ioDevice: string | null;
   /** 设备上报的风机启停阈值与来源（未上报为 null/缺省） */
   fanStartV?: number | null; fanStopV?: number | null; fanThresholdMode?: string | null;
+  /** 设备上报的三级报警阈值（sensorConfigRet.alarmLevels）；未上报为 null/缺省 */
+  alarmLevels?: LevelConfig | null;
 }
 export interface LiveIoBinding {
   channel: number; sensorNumber: string; sensorName: string;
