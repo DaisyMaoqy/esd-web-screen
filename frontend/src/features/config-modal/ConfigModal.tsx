@@ -123,10 +123,16 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
     finally { setSaving(false); }
   };
 
-  /** 试听：按当前勾选的最高等级播一轮，和大屏实际报警音完全一致 */
+  /**
+   * 试听：按当前勾选的最高等级播一轮，和大屏实际报警音完全一致。
+   * 表单里的「总开关」没勾（或一个等级都没勾）时不发声——否则用户会觉得总开关没生效。
+   */
+  const beepLevel: SoundLevel | null = !globalCfg.buzzer.enabled
+    ? null
+    : globalCfg.buzzer.lv3 ? 3 : globalCfg.buzzer.lv2 ? 2 : globalCfg.buzzer.lv1 ? 1 : null;
   const tryBeep = () => {
-    const lv: SoundLevel = globalCfg.buzzer.lv3 ? 3 : globalCfg.buzzer.lv2 ? 2 : 1;
-    void alarmSound.unlock().then(ok => { if (ok) alarmSound.play(lv); });
+    if (beepLevel === null) return;
+    void alarmSound.unlock().then(ok => { if (ok) alarmSound.play(beepLevel); });
   };
 
   const point = snapshot?.points.find(p => p.id === selectedId);
@@ -173,7 +179,14 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
               <label className="chk"><input type="checkbox" checked={globalCfg.buzzer.lv1} onChange={e => setGlobalCfg(c => ({ ...c, buzzer: { ...c.buzzer, lv1: e.target.checked } }))} />一级(黄)</label>
               <label className="chk"><input type="checkbox" checked={globalCfg.buzzer.lv2} onChange={e => setGlobalCfg(c => ({ ...c, buzzer: { ...c.buzzer, lv2: e.target.checked } }))} />二级(橙)</label>
               <label className="chk"><input type="checkbox" checked={globalCfg.buzzer.lv3} onChange={e => setGlobalCfg(c => ({ ...c, buzzer: { ...c.buzzer, lv3: e.target.checked } }))} />三级(红)</label>
-              <button className="btn" onClick={tryBeep}>🔔 试听</button>
+              <button
+                className="btn"
+                onClick={tryBeep}
+                disabled={beepLevel === null}
+                title={!globalCfg.buzzer.enabled
+                  ? '「总开关」未勾选：报警声已关闭，试听不发声'
+                  : beepLevel === null ? '未勾选任何报警等级：试听不发声' : '按已勾选的最高等级试听一轮'}
+              >🔔 试听</button>
             </div>
           </section>
 

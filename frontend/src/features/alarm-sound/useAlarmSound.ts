@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../../api/client.js';
+import { api, friendlyError } from '../../api/client.js';
 import { alarmSound, type SoundLevel } from './alarmSound.js';
 import type { BuzzerConfig, GlobalConfig, ScreenSnapshot } from '../../types/domain.js';
 
 const MUTE_KEY = 'esd-alarm-sound-muted';
+
+/** 写本机静音标记；隐私模式等存不进去就只影响当前页面 */
+function persistMuted(v: boolean): void {
+  try { window.localStorage.setItem(MUTE_KEY, v ? '1' : '0'); } catch { /* 忽略 */ }
+}
 
 /** 大屏上当前生效的报警等级：取存在的最高等级，且该等级在「声音提醒」里勾选了 */
 export function activeAlarmLevel(
@@ -28,11 +33,16 @@ export function activeAlarmLevel(
  * - **服务端「声音提醒 → 总开关」**（`buzzer.enabled`）：管理员点顶栏按钮就是改它，
  *   等同于去配置页勾选并保存，所有大屏一致；
  * - **本机静音**（localStorage）：普通用户没有写权限，点顶栏按钮只在当前这台机器静音。
+ *
+ * 注意两种身份不能叠加：管理员身份下按钮只代表服务端总开关，本机静音标记（例如登录前
+ * 点过「静音」留下的）一律清掉、不参与判断——否则服务端开着、本机却一直显示「静音」，
+ * 怎么点都开不回来。
  */
 export function useAlarmSound(
   snapshot: ScreenSnapshot | null,
   lastAlarm: string | null,
   canEdit: boolean,
+  onNotify?: (msg: string | null) => void,
 ) {
   const [muted, setMuted] = useState(() => {
     try { return window.localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; }
@@ -81,8 +91,16 @@ export function useAlarmSound(
 
   const buzzer = cfg?.buzzer ?? null;
   const serverOn = buzzer ? buzzer.enabled : true;
-  /** 这台机器最终会不会响：服务端没关、本机也没静音 */
-  const soundOn = serverOn && !muted;
+
+  // 管理员身份下本机静音标记不参与判断，顺手清掉（登录前/历史遗留的），避免「服务端开着却一直静音」
+  useEffect(() => {
+    if (!canEdit || !muted) return;
+    setMuted(false);
+    persistMuted(false);
+  }, [canEdit, muted]);
+
+  /** 这台机器最终会不会响：管理员只看服务端总开关；其他人还要本机没静音 */
+  const soundOn = serverOn && (canEdit || !muted);
   const level = activeAlarmLevel(snapshot, buzzer);
   const canSound = soundOn && !pending;
 
@@ -115,23 +133,32 @@ export function useAlarmSound(
   const toggle = async () => {
     void alarmSound.unlock().then(ok => { if (ok) setReady(true); });
     if (canEdit && cfg) {
-      const next: GlobalConfig = { ...cfg, buzzer: { ...cfg.buzzer, enabled: !serverOn } };
+      // 以「这台机器当前是否真的会响」为基准取反：本机静音标签残留时点一下是开启，而不是把全局总开关关掉
+      const wantOn = !soundOn;
+      if (muted) { setMuted(false); persistMuted(false); }
       const prev = cfg;
+      const next: GlobalConfig = { ...cfg, buzzer: { ...cfg.buzzer, enabled: wantOn } };
       setCfg(next);            // 先本地生效，点击立刻有反馈
       setPending(true);
       try {
         await api.saveConfig(next);
         window.dispatchEvent(new Event('esd:config-saved'));
-      } catch {
-        setCfg(prev);          // 写失败回滚，避免按钮状态和配置页对不上
+      } catch (e) {
+        setCfg(prev);          // 写失败回滚，避免按钮状态和配置页对不上，并明确告知原因
+        onNotify?.(`报警声开关保存失败：${friendlyError(e)}`);
       } finally {
         setPending(false);
       }
       return;
     }
+    if (!canEdit && !serverOn) {
+      // 管理员关了总开关：普通用户本机开不了，点按钮给出说明而不是静默无反应
+      onNotify?.('管理员已关闭「配置 → 声音提醒」总开关，需管理员开启后才会响');
+      return;
+    }
     setMuted(m => {
       const next = !m;
-      try { window.localStorage.setItem(MUTE_KEY, next ? '1' : '0'); } catch { /* 隐私模式忽略 */ }
+      persistMuted(next);
       return next;
     });
   };

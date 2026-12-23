@@ -28,7 +28,7 @@ export default function App() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [detailPointId, setDetailPointId] = useState<string | null>(null);
   // 报警声：不同等级发不同音色/节奏；管理员点顶栏按钮 = 改配置里的总开关，其他人只在本地静音
-  const sound = useAlarmSound(snapshot, lastAlarm, role === 'admin');
+  const sound = useAlarmSound(snapshot, lastAlarm, role === 'admin', pushNotice);
 
   useEffect(() => {
     const off = onAuthChange((t, r) => { setAuthed(Boolean(t)); setRole(r); });
@@ -50,7 +50,7 @@ export default function App() {
         onOpenConfig={() => setConfigOpen(true)} onOpenLinks={() => setLinksOpen(true)}
         onOpenUsers={() => setUsersOpen(true)} onOpenAlarms={() => setAlarmsOpen(true)}
         onOpenLogin={() => setLoginOpen(true)} onLogout={() => void logout()}
-        soundOn={sound.soundOn} soundReady={sound.ready} soundCanEdit={sound.canEdit}
+        soundOn={sound.soundOn} soundServerOn={sound.serverOn} soundReady={sound.ready} soundCanEdit={sound.canEdit}
         soundBusy={sound.pending} onToggleSound={() => void sound.toggle()} />
       {/* 告警播报条占位在顶栏下方，不再以浮层压住右上角点位读数 */}
       <Alerts snapshot={snapshot} notice={notice} conn={conn} lastAlarm={lastAlarm} onDismiss={() => pushNotice(null)} />
