@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { defaultUpstreamParams } from '../db/store.js';
 import type { FanStatus, HistoryRow, OfflineEvent, PointSnapshot, Reading, RelayConfig, UpstreamParams, UpstreamSnapshot } from '../shared/types.js';
+import { clockCN } from '../shared/time.js';
 import type { CommandResult, FanCommand, HistoryQuery, ParamsWriteResult, RelayProbeResult, UpstreamClient } from './UpstreamClient.js';
 
 /** 无第三方环境时的模拟数据源：6 组点位与原型大屏一致，便于本地开发与 Docker 冒烟 */
@@ -13,7 +14,6 @@ const SEED: Array<{ id: string; area: string; name: string; fieldV: number; fanS
   { id: 'P06', area: 'CELL', name: 'AP2', fieldV: 1124.0, fanStatus: 'stop', online: true },
 ];
 
-const hhmmss = (d = new Date()): string => d.toLocaleTimeString('zh-CN', { hour12: false });
 const signed = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(1)}`;
 
 export class MockUpstreamClient implements UpstreamClient {
@@ -49,12 +49,12 @@ export class MockUpstreamClient implements UpstreamClient {
       id: `R-${this.tick}-${i}`, pointId: p.id, area: p.area, point: p.name,
       valueV: p.fieldV, level: 0,
       temperature: `${p.temperature?.toFixed(1)}℃`, humidity: `${p.humidity?.toFixed(1)}%`,
-      time: hhmmss(new Date(Date.now() - i * 37_000)),
+      time: clockCN(Date.now() - i * 37_000),
     }));
     const offlineEvents: OfflineEvent[] = [
-      { id: 'O1', area: 'ARRAY', point: 'AK_OUT', status: '离线', time: hhmmss(new Date(Date.now() - 60_000)) },
-      { id: 'O2', area: 'CF', point: 'AP2', status: '离线', time: hhmmss(new Date(Date.now() - 300_000)) },
-      { id: 'O3', area: 'CF', point: 'AK_OUT', status: '离线', time: hhmmss(new Date(Date.now() - 420_000)) },
+      { id: 'O1', area: 'ARRAY', point: 'AK_OUT', status: '离线', time: clockCN(Date.now() - 60_000) },
+      { id: 'O2', area: 'CF', point: 'AP2', status: '离线', time: clockCN(Date.now() - 300_000) },
+      { id: 'O3', area: 'CF', point: 'AK_OUT', status: '离线', time: clockCN(Date.now() - 420_000) },
     ];
     return { points, readings, offlineEvents, overview: { pending: 15, networkStatus: '监测网络运行正常' } };
   }

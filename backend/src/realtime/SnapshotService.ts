@@ -5,6 +5,7 @@ import type { EventBus } from './EventBus.js';
 import type { SnapshotStore } from './SnapshotStore.js';
 import type { TrendBuffer } from './TrendBuffer.js';
 import { logger } from '../shared/logger.js';
+import { clockCN } from '../shared/time.js';
 import { env } from '../config/env.js';
 import { CadenceController } from './CadenceController.js';
 import type { AcqConfigDoc, AlarmLevel, FanStatus, LevelConfig, PointSnapshot, Reading, ScreenSnapshot } from '../shared/types.js';
@@ -24,8 +25,6 @@ interface DemoPoint {
   levels: LevelConfig;
 }
 
-const hhmmss = (d: Date): string =>
-  [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
 
 export function gradeByVoltage(v: number, levels: { level1: number; level2: number; level3: number }): AlarmLevel {
   const a = Math.abs(v);
@@ -293,7 +292,7 @@ export class SnapshotService {
       // 同主键已被演示值顶替的不再重复出行。
       const byId = new Map(points.map(p => [p.id, p]));
       const demoIds = new Set(demo.map(d => d.id));
-      const clock = hhmmss(new Date(ts));
+      const clock = clockCN(ts);
       const simRows: Reading[] = demo.flatMap(d => {
         const p = byId.get(d.id);
         return p ? [{

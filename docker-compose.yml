@@ -31,6 +31,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      TZ: Asia/Shanghai
     volumes:
       - esd-data:/app/data
     healthcheck:

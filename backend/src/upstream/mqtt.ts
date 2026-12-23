@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { env } from '../config/env.js';
 import { defaultUpstreamParams } from '../db/store.js';
 import { logger } from '../shared/logger.js';
+import { clockCN, isoBizTime, parseBizTime } from '../shared/time.js';
 import type {
   AlarmLevel, FanStatus, HistoryRow, LevelConfig, LiveArea, LiveIoBinding, LiveIoDevice, LiveLink,
   LiveSensor, LiveTopology, OfflineEvent, PointSnapshot, Reading, RelayConfig, UpstreamParams, UpstreamSnapshot,
@@ -61,12 +62,8 @@ const OFFLINE_NAMES = new Set(['ComDisconnect', 'IpDisconnect', 'SensorTimeout',
 /** 在线状态：3 Connect / 5 ValidData / 6 ValidDataNoSave */
 const ONLINE_CODES = new Set([3, 5, 6]);
 
-const hhmmss = (d: Date): string => d.toLocaleTimeString('zh-CN', { hour12: false });
-const isoOf = (v: unknown): string => {
-  const s = str(v, '');
-  const t = s ? Date.parse(s) : NaN;
-  return Number.isFinite(t) ? new Date(t).toISOString() : new Date().toISOString();
-};
+// 时间解析/格式化统一走 shared/time（业务时区北京时间）：上位机 datetime 不带时区，
+// 且容器可能跑在 UTC，不能依赖进程本地时区，否则本地/部署显示会差 8 小时。
 
 /** 与 SnapshotService.gradeByVoltage 同口径（只用于 DO 缺失时给风机一个自洽的回落值） */
 function grade(v: number, levels: LevelConfig): AlarmLevel {
@@ -412,7 +409,7 @@ export class MqttUpstreamClient implements UpstreamClient {
       online,
       temperature: numOrNull(m.temp),
       humidity: numOrNull(m.humi),
-      updatedAt: isoOf(m.datetime),
+      updatedAt: isoBizTime(m.datetime),
     };
     this.latest.set(id, point);
     this.lastSeen.set(id, now);
@@ -428,7 +425,7 @@ export class MqttUpstreamClient implements UpstreamClient {
       level: 0 as AlarmLevel,
       temperature: point.temperature === null ? '--' : `${point.temperature.toFixed(1)}℃`,
       humidity: point.humidity === null ? '--' : `${point.humidity.toFixed(1)}%`,
-      time: hhmmss(new Date(now)),
+      time: clockCN(now),
     });
     // 传感器数量上限保护（正常现场远小于此值）
     if (this.readings.size > 200) this.readings.delete(this.readings.keys().next().value as string);
@@ -462,7 +459,7 @@ export class MqttUpstreamClient implements UpstreamClient {
 
     const pointName = cur?.name ?? this.meta.get(id)?.name ?? raw;
     const area = cur?.area ?? this.meta.get(id)?.lineId ?? '其他';
-    const time = hhmmss(new Date());
+    const time = clockCN();
     // 同一点位短时间重复上报不重复入表
     const dup = this.offlineEvents.find(e => e.point === pointName && e.status === (name || '离线') && e.time === time);
     if (dup) return;
@@ -693,8 +690,8 @@ export class MqttUpstreamClient implements UpstreamClient {
   /** 历史回放：读自进程内环形缓冲（第三方 MQTT 无落库），重启清空 */
   async fetchHistory(q: HistoryQuery): Promise<HistoryRow[]> {
     const arr = this.history.get(q.pointId) ?? [];
-    const from = Date.parse(q.from);
-    const to = Date.parse(q.to);
+    const from = parseBizTime(q.from);
+    const to = parseBizTime(q.to);
     const rows = arr.filter(r => {
       const t = Date.parse(r.t);
       if (!Number.isFinite(t)) return false;
