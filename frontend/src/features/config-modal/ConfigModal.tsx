@@ -11,7 +11,7 @@ interface Props {
   onClose: () => void;
   snapshot: ScreenSnapshot | null;
   authed: boolean;
-  onNeedLogin: () => void;
+  onNeedLogin: (hint?: string) => void;
   onNotify: (msg: string | null) => void;
 }
 
@@ -93,7 +93,7 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
   const testConnection = async () => {
     const bad = validate();
     if (bad) { setError(bad); return; }
-    if (!authed) { onNeedLogin(); return; }
+    if (!authed) { onNeedLogin('测试/保存配置需要管理员登录'); return; }
     setTesting(true); setError(null); setTestResult(null);
     try {
       setTestResult(await api.testRelay(selectedId, draft.relay));
@@ -104,7 +104,7 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
   const save = async () => {
     const bad = validate();
     if (bad) { setError(bad); return; }
-    if (!authed) { onNeedLogin(); return; }
+    if (!authed) { onNeedLogin('保存配置需要管理员登录'); return; }
     setSaving(true); setError(null);
     try {
       await api.saveConfig(globalCfg);
@@ -306,7 +306,7 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
 
           <div className="modal-actions">
             <span className="form-error">{error}</span>
-            {!authed && <button className="btn" onClick={onNeedLogin}>仅管理员可编辑</button>}
+            {!authed && <button className="btn" onClick={() => onNeedLogin('编辑配置需要管理员登录')}>仅管理员可编辑</button>}
             <button className="btn" onClick={onClose}>关闭</button>
             <button className="btn primary" disabled={saving || !authed} onClick={save}>{saving ? '保存中…' : '💾 保存设置'}</button>
           </div>

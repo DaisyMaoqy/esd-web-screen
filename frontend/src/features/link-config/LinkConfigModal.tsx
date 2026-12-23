@@ -11,7 +11,7 @@ interface Props {
   open: boolean;
   onClose: () => void;
   authed: boolean;
-  onNeedLogin: () => void;
+  onNeedLogin: (hint?: string) => void;
   onNotify: (msg: string | null) => void;
   /** 实时快照：用于展示 MQTT 实时链路 / 厂区（只读），不参与编辑保存 */
   snapshot: ScreenSnapshot | null;
@@ -156,7 +156,7 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
   };
 
   const requireWrite = (): boolean => {
-    if (!authed) { onNeedLogin(); return false; }
+    if (!authed) { onNeedLogin('编辑链路配置需要管理员登录'); return false; }
     return true;
   };
 
@@ -361,7 +361,7 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
 
         <div className="modal-actions">
           <span className="form-error">{error}</span>
-          {!authed && <button className="btn" onClick={onNeedLogin}>仅管理员可编辑</button>}
+          {!authed && <button className="btn" onClick={() => onNeedLogin('编辑链路配置需要管理员登录')}>仅管理员可编辑</button>}
           <button className="btn" disabled={!dirty}
             title={dirty ? '放弃本次未保存的修改，回到上次保存的内容' : '当前没有未保存的修改'}
             onClick={() => { setDraft(structuredClone(original)); setTestResults({}); setError(null); }}>撤销修改</button>

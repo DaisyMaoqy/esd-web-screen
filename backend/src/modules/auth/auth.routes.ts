@@ -3,8 +3,7 @@ import { Router } from 'express';
 import type { AppContext } from '../../shared/context.js';
 import { env } from '../../config/env.js';
 import { ok } from '../../shared/response.js';
-import { unauthorized } from '../../errors/AppError.js';
-import { validateBody } from '../../middleware/validate.js';
+import { badRequest, unauthorized } from '../../errors/AppError.js';
 import { logger } from '../../shared/logger.js';
 import { verifyPassword } from '../../shared/password.js';
 import { accountByToken, findStaticAccount } from './staticAuth.js';
@@ -13,16 +12,26 @@ import {
   setRefreshCookie, signAccessToken, type AuthedRequest,
 } from '../../middleware/auth.js';
 
-const loginSchema = z.object({ username: z.string().min(1).max(64), password: z.string().min(1).max(128) });
+// 登录参数校验给出字段级中文提示（登录弹窗直接展示 message，不再返回笼统的「请求参数不合法」）
+const loginSchema = z.object({
+  username: z.string({ required_error: '请输入用户名', invalid_type_error: '请输入用户名' })
+    .trim().min(1, '请输入用户名').max(64, '用户名过长（最多 64 个字符）'),
+  password: z.string({ required_error: '请输入密码', invalid_type_error: '请输入密码' })
+    .min(1, '请输入密码').max(128, '密码过长（最多 128 个字符）'),
+}, { invalid_type_error: '请输入用户名和密码' });
 const auth = (ctx: AppContext) => requireAuth(ctx.store);
 const staticMode = env.AUTH_MODE === 'static';
 
 export function authRoutes(ctx: AppContext): Router {
   const r = Router();
 
-  r.post('/auth/login', validateBody(loginSchema), async (req, res, next) => {
+  r.post('/auth/login', async (req, res, next) => {
     try {
-      const { username, password } = req.body;
+      const parsed = loginSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw badRequest(parsed.error.issues[0]?.message || '请输入用户名和密码');
+      }
+      const { username, password } = parsed.data;
 
       // 静态账密模式：固定账号 + 固定令牌，不查库、不签发 JWT
       if (staticMode) {

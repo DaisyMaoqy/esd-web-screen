@@ -87,7 +87,7 @@ export async function request<T>(path: string, opt: Options = {}): Promise<T> {
 export function friendlyError(e: unknown): string {
   if (e instanceof ApiClientError) {
     if (e.offline) return '离线：无法连接服务器';
-    if (e.code === 'UNAUTHORIZED') return '登录已过期，请重新登录后再控制风机';
+    if (e.code === 'UNAUTHORIZED') return '登录已过期或未登录，请重新登录后再操作';
     if (e.code === 'FORBIDDEN') return '仅管理员可执行此操作（普通用户为只读）';
     if (e.code === 'UPSTREAM_ERROR') return '第三方数据/参数接口暂不可用，请稍后重试';
     if (e.code === 'CONFLICT') return e.message;

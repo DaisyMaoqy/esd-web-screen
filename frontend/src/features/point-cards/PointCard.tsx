@@ -7,7 +7,7 @@ interface Props {
   point: PointSnapshot;
   index: number;
   authed: boolean;
-  onNeedLogin: () => void;
+  onNeedLogin: (hint?: string) => void;
   onNotify: (msg: string | null) => void;
   /** 点击卡片查看点位详情（实时监测 / 历史回放），风机按钮区域不触发 */
   onOpenDetail: (id: string) => void;

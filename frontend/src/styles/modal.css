@@ -19,6 +19,8 @@
 .btn.primary{background:linear-gradient(135deg,rgba(34,211,238,.85),rgba(14,165,233,.85));border:none;color:#001e3c;font-weight:600}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .form-error{color:var(--warn);font-size:var(--fs-xs);margin-right:auto}
+/* 登录弹窗：从受限操作（编辑配置 / 控制风机）跳转登录时的场景说明 */
+.login-hint{color:var(--text-accent);font-size:var(--fs-xs);line-height:1.5;background:rgba(6,32,62,.6);border-left:2px solid rgba(57,169,255,.6);padding:6px 9px;border-radius:3px}
 
 /* 配置弹窗 */
 .cfg-body{display:flex;flex-direction:column;gap:12px}

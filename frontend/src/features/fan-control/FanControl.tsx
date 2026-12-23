@@ -5,7 +5,7 @@ import type { PointSnapshot } from '../../types/domain.js';
 interface Props {
   point: PointSnapshot;
   authed: boolean;
-  onNeedLogin: () => void;
+  onNeedLogin: (hint?: string) => void;
   onNotify: (msg: string | null) => void;
 }
 
@@ -15,7 +15,7 @@ export function FanControl({ point, authed, onNeedLogin, onNotify }: Props) {
   const [busy, setBusy] = useState(false);
 
   const ask = (cmd: 'run' | 'stop') => {
-    if (!authed) { onNeedLogin(); return; }
+    if (!authed) { onNeedLogin('控制风机需要管理员登录后再操作'); return; }
     setPending(cmd);
   };
   const confirm = async () => {

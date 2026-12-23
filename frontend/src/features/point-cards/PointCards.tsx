@@ -4,7 +4,7 @@ import { PointCard } from './PointCard.js';
 interface Props {
   snapshot: ScreenSnapshot | null;
   authed: boolean;
-  onNeedLogin: () => void;
+  onNeedLogin: (hint?: string) => void;
   onNotify: (msg: string | null) => void;
   onOpenDetail: (id: string) => void;
 }
