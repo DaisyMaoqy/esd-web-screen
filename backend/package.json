@@ -22,7 +22,8 @@
     "test:sse": "tsx tests/sse-backpressure.mts",
     "probe:mqtt": "tsx tools/mqtt-probe.mts",
     "test:mysql": "tsx tests/mysql-store.mts",
-    "test:rawlog": "tsx tests/rawlog.mts"
+    "test:rawlog": "tsx tests/rawlog.mts",
+    "test:alias": "tsx tests/point-alias.mts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",
