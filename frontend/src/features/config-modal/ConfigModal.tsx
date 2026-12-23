@@ -36,8 +36,6 @@ const dash = (value: string | number | boolean | null | undefined): string => {
   if (typeof value === 'boolean') return value ? '是' : '否';
   return String(value);
 };
-/** 生效阈值的来源说明（点位详情、配置弹窗口径一致） */
-const LEVELS_SRC: Record<string, string> = { device: '上位机上报', channel: '链路独立阈值', global: '全局阈值' };
 /** 默认模拟模式：只记录不驱动，避免误动作真实设备 */
 const DEFAULT_FAN: FanConfigInput = {
   enabled: true, autoMode: false, startThresholdV: 500, stopThresholdV: 200,
@@ -227,15 +225,13 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
                 {isLivePoint ? (
                   <div className="cfg-ro">
                     <div className="cfg-ro-row"><i>该点位风机</i><em className={draft.enabled ? 'on' : 'off'}>{draft.enabled ? '已启用' : '已停用'}</em></div>
-                    <div className="cfg-ro-row"><i>联动方式</i><em>{draft.autoMode ? '按阈值自动联动（60s 节流）' : '仅手动 / 不自动联动'}</em></div>
+                    {/* 当前只有「按阈值自动联动」这一种；远程手动控制要下发指令，尚未开放 */}
+                    <div className="cfg-ro-row"><i>联动方式</i><em>按阈值自动联动（60s 节流）</em></div>
                     {/* 阈值以设备侧上报为准（与右侧「继电器实时状态」同源），不再用网页默认值冒充 */}
                     <div className="cfg-ro-row"><i>启动阈值</i><em className="mono">{liveBinding?.threshold != null ? `${liveBinding.threshold} V` : '--'}</em></div>
                     <div className="cfg-ro-row"><i>停止阈值</i><em className="mono">{liveBinding?.stopThreshold != null ? `${liveBinding.stopThreshold} V` : '--'}</em></div>
                     <div className="cfg-ro-row"><i>阈值来源</i><em>{thresholdModeLabel(liveBinding?.thresholdMode)}</em></div>
-                    {/* 报警阈值：上位机上报过就显示上报值（device），否则按实际生效的链路/全局阈值显示 */}
-                    <div className="cfg-ro-row"><i>报警阈值</i><em className="mono">{point?.levels ? `${point.levels.level1} / ${point.levels.level2} / ${point.levels.level3} V` : '--'}</em></div>
-                    <div className="cfg-ro-row"><i>判级依据</i><em>{LEVELS_SRC[point?.levelsSource ?? 'global'] ?? '全局阈值'}</em></div>
-                    <div className="cfg-note">该点位由上位机实时采集：运行状态与启停阈值以设备侧为准，网页只回填显示当前值，不在此修改。阈值来源为“跟随三级报警”时，启动线由桌面端报警配置联动生成；停止阈值未上报时显示“--”。</div>
+                    <div className="cfg-note">该点位由上位机实时采集：运行状态与启停阈值以设备侧为准，网页只回填显示当前值，不在此修改。阈值来源为“跟随三级报警”时，启动线由桌面端报警配置联动生成；停止阈值未上报时显示“--”。传感器的三级报警阈值见「点位详情 → 设备统计」，不在此处重复。</div>
                   </div>
                 ) : <>
                   <label className="chk"><input type="checkbox" checked={draft.enabled} onChange={e => setDraft(d => ({ ...d, enabled: e.target.checked }))} />启用该点位风机（停用后拒绝一切控制命令）</label>
