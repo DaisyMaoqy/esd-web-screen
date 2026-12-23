@@ -998,10 +998,17 @@ export class MqttUpstreamClient implements UpstreamClient {
   liveTopology(): LiveTopology {
     const now = Date.now();
 
-    // sensorNumber → 绑定的 DO 通道
-    const bindingBySensor = new Map<string, { key: string; channel: number }>();
+    // sensorNumber → 绑定详情（DO 通道 + 设备侧维护的启停阈值，都要带给前端展示）
+    const bindingBySensor = new Map<string, { key: string; channel: number; start: number | null; stop: number | null; mode: string | null }>();
     for (const [key, map] of this.bindings) {
-      for (const b of map.values()) bindingBySensor.set(b.sensorNumber, { key, channel: b.channel });
+      for (const b of map.values()) {
+        bindingBySensor.set(b.sensorNumber, {
+          key, channel: b.channel,
+          start: b.threshold ?? null,
+          stop: b.stopThreshold ?? null,
+          mode: b.thresholdMode ?? null,
+        });
+      }
     }
 
     const ids = new Set<string>([...this.configuredSensors, ...this.meta.keys(), ...this.latest.keys()]);
@@ -1034,6 +1041,10 @@ export class MqttUpstreamClient implements UpstreamClient {
         ageMs,
         doChannel: bind?.channel ?? null,
         ioDevice: bind?.key ?? null,
+        // 设备上报的启停阈值与来源：只有设备真的报了才带出来（否则 null，界面显示「--」）
+        fanStartV: bind?.start ?? null,
+        fanStopV: bind?.stop ?? null,
+        fanThresholdMode: bind?.mode ?? null,
       });
     }
     sensors.sort((a, b) =>

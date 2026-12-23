@@ -228,6 +228,12 @@ export interface LiveSensor {
   doChannel: number | null;
   /** 绑定的模拟 IO 设备，形如 192.168.0.233:3022 */
   ioDevice: string | null;
+  /** 该点位风机的启动（动作）阈值，取自设备上报的 DO 绑定；未上报为 null */
+  fanStartV?: number | null;
+  /** 该点位风机的停止（释放）阈值；未上报为 null */
+  fanStopV?: number | null;
+  /** 风机阈值来源：manual=桌面端手动阈值，follow-alarm-level3=跟随三级报警；未上报为 null */
+  fanThresholdMode?: string | null;
 }
 
 /** 一路 DO 通道的绑定关系（analogIoBindingsRet） */

@@ -231,6 +231,14 @@ export function LinkConfigModal({ open, onClose, authed, onNeedLogin, onNotify, 
                         <span className="lk-live-kv">从站<b>{s.addr ?? '—'}</b></span>
                         <span className="lk-live-kv">型号<b>{s.deviceType || '—'}</b></span>
                         <span className="lk-live-kv">{s.online ? '实时值' : '最后值'}<b>{s.valueV === null ? '—' : `${signedV(s.valueV)} V`}</b></span>
+                        {(s.fanStartV != null || s.fanStopV != null) && (
+                          <span className="lk-live-kv" title="设备侧上报的风机启动/停止阈值（0V 起停线），网页只读">
+                            风机阈值<b>{s.fanStartV ?? '—'} / {s.fanStopV ?? '—'} V</b>
+                          </span>
+                        )}
+                        {s.fanThresholdMode && (
+                          <span className="lk-live-kv">阈值来源<b>{s.fanThresholdMode === 'follow-alarm-level3' ? '跟随三级报警' : s.fanThresholdMode === 'manual' ? '手动阈值' : s.fanThresholdMode}</b></span>
+                        )}
                         <span className="lk-live-kv">DO 绑定<b>{s.doChannel ? `DO${s.doChannel} · ${s.ioDevice ?? '—'}` : '未绑定'}</b></span>
                         <span className={`lk-live-age ${s.online ? '' : 'off'}`}>{s.online ? '在线' : '离线'} · {agoText(s.ageMs)}</span>
                       </div>

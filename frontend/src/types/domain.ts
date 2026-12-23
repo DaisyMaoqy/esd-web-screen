@@ -90,6 +90,8 @@ export interface LiveSensor {
   deviceType: string; ip: string; port: number | null;
   configured: boolean; online: boolean; valueV: number | null;
   ageMs: number | null; doChannel: number | null; ioDevice: string | null;
+  /** 设备上报的风机启停阈值与来源（未上报为 null/缺省） */
+  fanStartV?: number | null; fanStopV?: number | null; fanThresholdMode?: string | null;
 }
 export interface LiveIoBinding {
   channel: number; sensorNumber: string; sensorName: string;
