@@ -37,7 +37,7 @@ vi .env
 
 `.env` 中 `HOST_PORT=10002` 供下方部署命令映射宿主机端口，`PORT=3000` 是容器内监听端口。保留 `NODE_ENV=production`、`DATA_DIR=/app/data`、`UPSTREAM_MODE=mqtt` 和 `DB_DRIVER=mysql`。填写 `DATABASE_URL` 中的 MySQL 密码和 `MQTT_PASSWORD`，核对现场设备编号 `MQTT_MACHINE_ID`。`CORS_ORIGIN` 填前端页面实际访问地址。
 
-首次部署或从旧启动命令切换时，执行下面的命令。已有镜像可以直接复用。
+首次部署或从旧启动命令切换时，执行下面的命令。**源码更新后必须重建镜像**（容器只挂载 `.env`，业务代码来自镜像里的 `dist/`，传源码不会生效）。
 
 ```bash
 (
@@ -46,7 +46,11 @@ vi .env
   image=esd-web-screen-backend:1.0.0
   host_port="$(sed -n 's/^HOST_PORT=//p' .env)"
   test -n "$host_port"
-  docker image inspect "$image" >/dev/null 2>&1 || docker build -t "$image" .
+  # 每次部署都重建：镜像层缓存命中也只要几秒，不能因为镜像已存在就跳过（否则会一直跑旧代码）
+  docker build -t "$image" .
+  # 重建后自检代码版本：两个数都应 > 0，为 0 说明还在跑旧镜像
+  docker run --rm --entrypoint sh "$image" -c \
+    "grep -c cookieSecure dist/middleware/auth.js || true; grep -c ioMeta dist/upstream/mqtt.js || true"
   node_gid="$(docker run --rm --entrypoint id "$image" -g)"
   chgrp "$node_gid" .env
   chmod 640 .env
