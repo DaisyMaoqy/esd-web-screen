@@ -395,6 +395,16 @@ export class MqttUpstreamClient implements UpstreamClient {
       (statCode === null || !OFFLINE_CODES.has(statCode)) &&
       !(statInfo && OFFLINE_CODES.has(statInfo.code));
 
+    // 温湿度沿用上一次有效值：上位机约每秒才真正采一帧温湿度，中间 2Hz 帧带 temp:0/humi:0 占位，
+    // 不能把占位 0 当成真实读数覆盖，否则大屏会在「25.4℃ / 51.5%」与「0.0℃ / 0.0%」之间来回闪。
+    // 启动后首帧就是占位则记 null（前端显示 --），等第一条有值帧到位。
+    const rawTemp = numOrNull(m.temp);
+    const rawHumi = numOrNull(m.humi);
+    const tempPlaceholder = rawTemp === 0 && rawHumi === 0;
+    const prevPoint = this.latest.get(id);
+    const temperature = tempPlaceholder ? (prevPoint?.temperature ?? null) : rawTemp;
+    const humidity = tempPlaceholder ? (prevPoint?.humidity ?? null) : rawHumi;
+
     const point: PointSnapshot = {
       id,
       machineId: id.slice(0, id.length - raw.length - 1),
@@ -407,8 +417,8 @@ export class MqttUpstreamClient implements UpstreamClient {
       fanStatus: 'stop',
       fanLabel: '',
       online,
-      temperature: numOrNull(m.temp),
-      humidity: numOrNull(m.humi),
+      temperature,
+      humidity,
       updatedAt: isoBizTime(m.datetime),
     };
     this.latest.set(id, point);
