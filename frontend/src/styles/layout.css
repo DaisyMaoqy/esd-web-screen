@@ -26,6 +26,9 @@
 .side-foot{font-size:var(--fs-micro);color:var(--muted);text-align:center;line-height:var(--lh-loose);letter-spacing:.3px;margin-top:auto}
 .side-foot b{color:var(--cyan);font-weight:400}
 
+/* 未登录锁屏占位：卡片区不显示任何点位，只给一句「系统未启用」 */
+.lock-hint{grid-column:1/-1;display:flex;align-items:center;justify-content:center;min-height:180px;color:var(--text-dim);font-size:var(--fs-md);letter-spacing:1px}
+
 /* 六组卡片网格：行高有下限（--card-min），点位变多时行不再被压扁，改由容器滚动 */
 .cards{--card-min:clamp(186px,22vh,236px);display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:minmax(var(--card-min),1fr);align-content:start;gap:10px;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line-bright) transparent;overscroll-behavior:contain}
 /* 点位只有一行（≤3 个）时行高不再吃满剩余高度，避免单个卡片被拉成一块整屏高的大方块 */
@@ -35,9 +38,8 @@
 .cards::-webkit-scrollbar-track{background:transparent}
 
 /* 底部表格 */
-/* 按需求在原 max(33%,290px) 基础上高度再减三分之一 → 22%/193px，两表宽度比改 6:4。
-   代价：原「12 行不被裁」口径不再成立（1080p 约容 7 行）；当前数据为 6 行仍有余量，
-   若接入更多在线点位，需恢复比例或改为表内滚动 */
+/* 高度仍按 22%/193px 给（两表宽度比 6:4），但行高由 useMarquee 按可视高度自适应：
+   常见 6~9 行会压缩行高一次铺满、不出滚动条；只有行数超过最小行高能容纳的量才滚动（滚动条本身隐藏） */
 .bottom{height:max(22%,193px);flex:none;display:grid;grid-template-columns:minmax(0,6fr) minmax(0,4fr);gap:10px;min-height:0}
 .tbl-panel{display:flex;flex-direction:column;min-height:0}
 /* ⑦ 报备：行高上限 27→24（本轮保持不动）；本轮再把上下内边距 2/4→0 让出 6px，行高与 overflow:hidden 不变 */
@@ -45,9 +47,12 @@
 /* 跑马灯自动滚动时隐藏滚动条，避免"内容重复"的错觉；滚轮/触摸仍可手动查看 */
 .tbl-wrap::-webkit-scrollbar{display:none;width:0;height:0}
 /* 大屏底部两张实时/离线表专用；作用域收敛，避免污染 3 张弹窗表格 */
-.tbl-wrap table{width:100%;border-collapse:collapse;font-size:clamp(10px,.76vw,13px)}
+/* 表格行高/字号由 useMarquee 按面板可视高度实测写入（--row-h / --tbl-fs），先铺满再滚动。
+   table-layout:fixed + nowrap 保证每行只占一行字，行高才可被精确压到可视高度内 */
+.tbl-wrap table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:clamp(10px,min(.76vw,calc(var(--row-h,24px) * .54)),13px)}
+.tbl-wrap th,.tbl-wrap tbody td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tbl-wrap thead th{height:26px;color:var(--cyan);font-weight:400;letter-spacing:1px;background:linear-gradient(90deg,rgba(18,70,125,.6),rgba(10,40,75,.25));border-bottom:1px solid var(--line);text-align:center;position:sticky;top:0;z-index:2}
-.tbl-wrap tbody td{height:clamp(19px,2.15vh,24px);text-align:center;color:var(--text);border-bottom:1px solid rgba(var(--line-legacy),.1);font-family:Consolas,"Microsoft YaHei",monospace}
+.tbl-wrap tbody td{height:var(--row-h,clamp(19px,2.15vh,24px));text-align:center;color:var(--text);border-bottom:1px solid rgba(var(--line-legacy),.1);font-family:Consolas,"Microsoft YaHei",monospace;line-height:1.15}
 .tbl-wrap tbody tr:nth-child(even){background:rgba(20,70,120,.13)}
 .tbl-wrap tbody tr:hover{background:rgba(var(--line-legacy),.12)}
 /* 跑马灯复制体：与原数据同款样式，只做无缝衔接，不参与点击态高亮以外的语义 */
@@ -81,4 +86,4 @@
 /* 表格行「模拟」标记：与卡片同义，提示该行不是现场真实采集 */
 .tbl-wrap .row-sim{margin-left:6px;padding:0 3px;border:1px solid rgba(var(--lv-1-rgb),.5);border-radius:2px;color:var(--lv-1);font-size:var(--fs-micro);letter-spacing:0}
 /* 空态兜底：无数据时给出可读提示，替代原先整片空白；作用域收敛在 .tbl-wrap 内，不影响弹窗表格 */
-.tbl-wrap td.tbl-empty{height:auto;padding:18px 0;color:var(--text-dim);font-size:var(--fs-sm);border-bottom:none;font-family:"Microsoft YaHei",sans-serif}
+.tbl-wrap td.tbl-empty{height:auto;white-space:normal;padding:18px 0;color:var(--text-dim);font-size:var(--fs-sm);border-bottom:none;font-family:"Microsoft YaHei",sans-serif}

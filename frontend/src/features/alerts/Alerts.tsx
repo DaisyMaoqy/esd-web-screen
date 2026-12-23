@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ConnState } from '../../api/stream.js';
 import type { ScreenSnapshot } from '../../types/domain.js';
+import { LOCKED_TEXT } from '../../core/uiFlags.js';
 
 interface Props {
   snapshot: ScreenSnapshot | null;
   notice: string | null;
   conn: ConnState;
   lastAlarm: string | null;
+  /** 未登录（无任何用户会话）：只播报「系统未启用」，不再提示登录，也不播点位告警 */
+  locked?: boolean;
   onDismiss: () => void;
 }
 
@@ -28,7 +31,7 @@ interface AlarmItem {
  * 原来是 fixed 浮层，会压住右上角点位的「当前静电压/告警级别」——大屏最要紧的读数被盖住。
  * 优先级：离线 > 操作提示 > 最新告警 > 正常态。
  */
-export function Alerts({ snapshot, notice, conn, lastAlarm, onDismiss }: Props) {
+export function Alerts({ snapshot, notice, conn, lastAlarm, locked = false, onDismiss }: Props) {
   const [items, setItems] = useState<AlarmItem[]>([]);
   const [noticeAt, setNoticeAt] = useState(0);
   const [tick, setTick] = useState(0);
@@ -69,14 +72,18 @@ export function Alerts({ snapshot, notice, conn, lastAlarm, onDismiss }: Props) 
     });
   }, [tick]);
 
-  const noticeAlive = Boolean(notice) && Date.now() - noticeAt < NOTICE_TTL_MS;
+  const noticeAlive = !locked && Boolean(notice) && Date.now() - noticeAt < NOTICE_TTL_MS;
   const latest = items[0];
 
-  let lv: number | 'off' | 'none' = 'none';
-  let text = '实时监测中 · 暂无告警';
+  let lv: number | 'off' | 'lock' | 'none' = 'none';
+  let text = '实时监控中 · 暂无告警';
   let more = 0;
 
-  if (conn === 'offline') {
+  if (locked) {
+    // 未登录：不播告警、不提示登录，只说明系统未启用（灰蓝中性色，不当成故障）
+    lv = 'lock';
+    text = LOCKED_TEXT;
+  } else if (conn === 'offline') {
     lv = 'off';
     text = '离线：正在重新连接实时数据通道';
   } else if (noticeAlive && notice) {

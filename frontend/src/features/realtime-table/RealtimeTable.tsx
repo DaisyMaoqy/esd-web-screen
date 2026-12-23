@@ -1,16 +1,18 @@
 import type { ScreenSnapshot, PointSnapshot, Reading } from '../../types/domain.js';
 import { VALUE_COLOR, signedV, valueLevel, STATUS_TEXT, sinceText } from '../../core/format.js';
-import { SHOW_HELP_TEXT } from '../../core/uiFlags.js';
+import { SHOW_HELP_TEXT, LOCKED_TEXT } from '../../core/uiFlags.js';
 import { useMarquee } from '../../core/useMarquee.js';
 
 interface Props {
   snapshot: ScreenSnapshot | null;
+  /** 未登录：不展示任何点位行，只给「系统未启用」占位 */
+  locked?: boolean;
   /** 点行打开点位详情（同卡片）；没有可定位的点位时不响应 */
   onOpenDetail?: (id: string) => void;
 }
 
-export function RealtimeTable({ snapshot, onOpenDetail }: Props) {
-  const points = snapshot?.points ?? [];
+export function RealtimeTable({ snapshot, locked = false, onOpenDetail }: Props) {
+  const points = locked ? [] : snapshot?.points ?? [];
   const cfg = snapshot?.legend ?? { level1: 500, level2: 1000, level3: 1500 };
   const marquee = useMarquee();
 
@@ -31,7 +33,7 @@ export function RealtimeTable({ snapshot, onOpenDetail }: Props) {
    */
   const online: Reading[] = [];
   const offlinePoints: PointSnapshot[] = [];
-  for (const r of snapshot?.readings ?? []) {
+  for (const r of locked ? [] : snapshot?.readings ?? []) {
     const pid = resolvePointId(r.pointId, r.point);
     const pt = pid ? points.find(p => p.id === pid) : undefined;
     if (pt && !pt.online) { if (!offlinePoints.some(o => o.id === pt.id)) offlinePoints.push(pt); }
@@ -41,7 +43,7 @@ export function RealtimeTable({ snapshot, onOpenDetail }: Props) {
   /** clone = 跑马灯复制出来的那份行：能点，但不进 Tab 序、不重复播报 */
   const buildRows = (clone: boolean) => {
     if (online.length === 0) {
-      return <tr><td colSpan={6} className="tbl-empty">{offlinePoints.length > 0 ? '当前没有在线点位的数据，离线点位见右侧「点位离线消息」' : '暂无实时数据'}</td></tr>;
+      return <tr><td colSpan={6} className="tbl-empty">{locked ? LOCKED_TEXT : offlinePoints.length > 0 ? '当前没有在线点位的数据，离线点位见右侧「点位离线消息」' : '暂无实时数据'}</td></tr>;
     }
     return online.map(r => {
       const lv = r.level ?? valueLevel(r.valueV, cfg);
@@ -82,6 +84,10 @@ export function RealtimeTable({ snapshot, onOpenDetail }: Props) {
       </div>
       <div className="tbl-wrap" ref={marquee.boxRef} onMouseEnter={marquee.onMouseEnter} onMouseLeave={marquee.onMouseLeave}>
         <table>
+          <colgroup>
+            <col style={{ width: '12%' }} /><col style={{ width: '30%' }} /><col style={{ width: '20%' }} />
+            <col style={{ width: '9%' }} /><col style={{ width: '13%' }} /><col style={{ width: '16%' }} />
+          </colgroup>
           <thead><tr><th>厂区</th><th>点位名称</th><th>静电电压(V)</th><th>状态</th><th>温湿度</th><th>时间</th></tr></thead>
           <tbody ref={marquee.bodyRef}>{buildRows(false)}</tbody>
           {marquee.loop && <tbody className="grid-clone" aria-hidden="true">{buildRows(true)}</tbody>}

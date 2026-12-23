@@ -21,6 +21,8 @@ export default function App() {
   const { snapshot, conn, notice, pushNotice, lastAlarm } = useScreenData();
   const [authed, setAuthed] = useState(Boolean(getAccessToken()));
   const [role, setRole] = useState<UserRole | null>(getRole());
+  /** 会话是否已判定完（含 Cookie 静默续期）：判定完且仍无会话 → 锁屏态 */
+  const [sessionReady, setSessionReady] = useState(Boolean(getAccessToken()));
   const [configOpen, setConfigOpen] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
   const [usersOpen, setUsersOpen] = useState(false);
@@ -32,14 +34,23 @@ export default function App() {
   const closeLogin = () => { setLoginOpen(false); setLoginHint(null); };
   const [detailPointId, setDetailPointId] = useState<string | null>(null);
   // 报警声：不同等级发不同音色/节奏；管理员点顶栏按钮 = 改配置里的总开关，其他人只在本地静音
-  const sound = useAlarmSound(snapshot, lastAlarm, role === 'admin', pushNotice);
 
   useEffect(() => {
     const off = onAuthChange((t, r) => { setAuthed(Boolean(t)); setRole(r); });
     // 刷新页面后静默续期：Cookie 里的刷新令牌换成新访问令牌，登录状态不再丢
-    void bootstrapSession();
+    void bootstrapSession().finally(() => setSessionReady(true));
     return off;
   }, []);
+
+  /**
+   * 未登录锁屏：会话判定完且没有任何用户 → 界面不展示任何点位，告警条只说「系统未启用」。
+   * 判定过程中（首屏续期还没回来）不锁，避免已登录用户刷新时闪一下锁屏。
+   */
+  const locked = sessionReady && !authed;
+  const view = locked ? null : snapshot;
+  useEffect(() => { if (locked) setDetailPointId(null); }, [locked]);
+  // 锁屏态没有点位数据，报警声自然不触发
+  const sound = useAlarmSound(view, lastAlarm, role === 'admin', pushNotice);
 
   // 前端按角色隐藏编辑入口；后端所有写接口另由 requireRole('admin') 强制校验
   const isAdmin = role === 'admin';
@@ -56,16 +67,16 @@ export default function App() {
         onOpenLogin={() => openLogin()} onLogout={() => void logout()}
         soundOn={sound.soundOn} soundServerOn={sound.serverOn} soundReady={sound.ready} soundCanEdit={sound.canEdit}
         soundBusy={sound.pending} onToggleSound={() => void sound.toggle()} />
-      {/* 告警播报条占位在顶栏下方，不再以浮层压住右上角点位读数 */}
-      <Alerts snapshot={snapshot} notice={notice} conn={conn} lastAlarm={lastAlarm} onDismiss={() => pushNotice(null)} />
+      {/* 告警播报条占位在顶栏下方，不再以浮层压住右上角点位读数；未登录只说「系统未启用」 */}
+      <Alerts snapshot={view} notice={notice} conn={conn} lastAlarm={lastAlarm} locked={locked} onDismiss={() => pushNotice(null)} />
       <div className="main">
-        <OverviewPanel overview={snapshot?.overview} />
-        <PointCards snapshot={snapshot} authed={isAdmin} onNeedLogin={openLogin}
+        <OverviewPanel overview={view?.overview} />
+        <PointCards snapshot={view} authed={isAdmin} locked={locked} onNeedLogin={openLogin}
           onNotify={pushNotice} onOpenDetail={setDetailPointId} />
       </div>
       <div className="bottom">
-        <RealtimeTable snapshot={snapshot} onOpenDetail={setDetailPointId} />
-        <OfflineTable snapshot={snapshot} />
+        <RealtimeTable snapshot={view} locked={locked} onOpenDetail={setDetailPointId} />
+        <OfflineTable snapshot={view} locked={locked} />
       </div>
       <ConfigModal open={configOpen} onClose={() => setConfigOpen(false)} snapshot={snapshot}
         authed={isAdmin} onNeedLogin={openLogin} onNotify={pushNotice} />
@@ -75,7 +86,7 @@ export default function App() {
       <AlarmRecordsModal open={alarmsOpen} onClose={() => setAlarmsOpen(false)} snapshot={snapshot} />
       <LoginDialog open={loginOpen} hint={loginHint} onClose={closeLogin}
         onSuccess={(name, r) => pushNotice(`${name} 已登录（${r === 'admin' ? '管理员：可编辑配置与控制风机' : '普通用户：只读展示，不能编辑'}）`)} />
-      <PointDetailModal pointId={detailPointId} snapshot={snapshot}
+      <PointDetailModal pointId={detailPointId} snapshot={view}
         onClose={() => setDetailPointId(null)} onNotify={pushNotice} />
     </div>
   );

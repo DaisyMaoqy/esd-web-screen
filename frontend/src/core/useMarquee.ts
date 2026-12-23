@@ -19,17 +19,38 @@ export function useMarquee() {
   const accRef = useRef(0);
   const [loop, setLoop] = useState(false);
 
-  // 只在「真实行」比可视区高时才需要复制体；测量 tbody 自身高度，不受复制体影响
+  /**
+   * 自适应行高：先按「可视高 - 表头」把现有行**平分**出每行高度，写进 CSS 变量 `--row-h`
+   * （字号跟着行高走，限制在 17~26px / 10~13px 之间），让 6~9 行这类常见点位量一次铺满、
+   * 不出滚动条；只有行数多到按最小行高也放不下时，才退回跑马灯滚动。
+   */
   useEffect(() => {
     const box = boxRef.current;
     const body = bodyRef.current;
     if (!box || !body) return;
-    const measure = () => setLoop(body.scrollHeight > box.clientHeight + 2);
+    const measure = () => {
+      const head = box.querySelector('thead');
+      const headH = head ? head.getBoundingClientRect().height : 26;
+      const rows = body.querySelectorAll('tr').length || 1;
+      // 留 2px 余量，避免亚像素误差把最后一行压出 1px 触发滚动
+      const avail = Math.max(0, box.clientHeight - headH - 2);
+      const fit = avail > 0 ? avail / rows : 0;
+      const rowH = Math.max(17, Math.min(26, fit || 24));
+      box.style.setProperty('--row-h', `${rowH.toFixed(1)}px`);
+      // 写变量后读一次 scrollHeight，确保拿到的是新行高下的真实高度
+      setLoop(body.scrollHeight > box.clientHeight + 2);
+    };
     measure();
+    // box 高度变化（窗口/版面变化）+ table 高度变化（行数增减）都要重算；
+    // tbody 属表格内部盒子，Chrome 对它的 ResizeObserver 回调不可靠，所以监听 table 本身，
+    // 再用 MutationObserver 兜住「行被整批替换但 table 高度恰好没变」的情况
+    const table = box.querySelector('table');
     const ro = new ResizeObserver(measure);
     ro.observe(box);
-    ro.observe(body);
-    return () => ro.disconnect();
+    if (table) ro.observe(table);
+    const mo = new MutationObserver(measure);
+    mo.observe(body, { childList: true });
+    return () => { ro.disconnect(); mo.disconnect(); };
   }, []);
 
   useEffect(() => {
