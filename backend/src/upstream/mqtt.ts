@@ -731,9 +731,39 @@ export class MqttUpstreamClient implements UpstreamClient {
 
   /* ===================== UpstreamClient 契约 ===================== */
 
+  /**
+   * 同一台物理传感器的多个上报编号归并（返回应当隐藏的点位键）。
+   *
+   * 现场换设备 / 改型号时，上位机会给**同一个串口服务器、同一个从站地址**换一个 serialNumber
+   * （实测：`M03A-01` → `M03A-011`），旧编号的读数还留在内存里，于是同一个传感器在大屏卡片、
+   * 实时表、链路配置里出现两条，其中一条永远「离线」而且再也回不来。
+   *
+   * 归并口径：**同一 ip:port + 同一从站地址 + 同一点位名称**（厂区也一致）视为同一台设备，
+   * 只保留最后上报最新的那个编号，其余隐藏——不是简单静默掉，值/型号/厂区都取最新那条，
+   * 所以显示的数据不受影响。名字或地址任一不同则不合并（那多半是真配置错了，留出来才看得见）。
+   */
+  private hiddenAliases(): Set<string> {
+    const groups = new Map<string, string[]>();
+    for (const [id, m] of this.meta) {
+      if (m.addr === null || !m.ip || !m.name.trim()) continue;
+      const key = `${m.ip}:${m.port ?? ''}#${m.addr}#${m.lineId}#${m.name}`;
+      const arr = groups.get(key);
+      if (arr) arr.push(id);
+      else groups.set(key, [id]);
+    }
+    const hide = new Set<string>();
+    for (const ids of groups.values()) {
+      if (ids.length < 2) continue;
+      const fresh = [...ids].sort((a, b) => (this.lastSeen.get(b) ?? 0) - (this.lastSeen.get(a) ?? 0));
+      for (const id of fresh.slice(1)) hide.add(id);
+    }
+    return hide;
+  }
+
   async fetchSnapshot(): Promise<UpstreamSnapshot> {
     const now = Date.now();
-    const points: PointSnapshot[] = [...this.latest.values()].map(p => {
+    const hidden = this.hiddenAliases();
+    const points: PointSnapshot[] = [...this.latest.values()].filter(p => !hidden.has(p.id)).map(p => {
       const seen = this.lastSeen.get(p.id) ?? 0;
       const fresh = now - seen <= env.MQTT_ONLINE_TIMEOUT_MS;
       // 断链时整体降级：保留最后值但标记离线，避免界面闪空
@@ -747,7 +777,8 @@ export class MqttUpstreamClient implements UpstreamClient {
     return {
       points,
       // 每个点位一条最新读数；Map 末尾最新，倒序后最新的在最前
-      readings: [...this.readings.values()].reverse().slice(0, 12),
+      readings: [...this.readings.values()].reverse()
+        .filter(r => !(r.pointId && hidden.has(r.pointId))).slice(0, 12),
       offlineEvents: this.offlineEvents.slice(0, 12),
       overview: {
         networkStatus: this.connected ? '监测网络运行正常' : 'MQTT 连接中断，正在重连',
@@ -935,8 +966,11 @@ export class MqttUpstreamClient implements UpstreamClient {
     }
 
     const ids = new Set<string>([...this.configuredSensors, ...this.meta.keys(), ...this.latest.keys()]);
+    // 同一 ip:port + 同一从站 + 同名 = 同一台设备：只展示最新编号，旧编号不再占行、不再把总数算多
+    const hiddenIds = this.hiddenAliases();
     const sensors: LiveSensor[] = [];
     for (const id of ids) {
+      if (hiddenIds.has(id)) continue;
       const meta = this.meta.get(id);
       const p = this.latest.get(id);
       const last = this.lastSeen.get(id) ?? null;
