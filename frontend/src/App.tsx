@@ -76,7 +76,7 @@ export default function App() {
       </div>
       <div className="bottom">
         <RealtimeTable snapshot={view} locked={locked} onOpenDetail={setDetailPointId} />
-        <OfflineTable snapshot={view} locked={locked} />
+        <OfflineTable snapshot={view} locked={locked} onOpenDetail={setDetailPointId} />
       </div>
       <ConfigModal open={configOpen} onClose={() => setConfigOpen(false)} snapshot={snapshot}
         authed={isAdmin} onNeedLogin={openLogin} onNotify={pushNotice} />

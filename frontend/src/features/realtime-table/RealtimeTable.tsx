@@ -60,8 +60,7 @@ export function RealtimeTable({ snapshot, locked = false, onOpenDetail }: Props)
           <td>{r.point}{r.simulated && <span className="row-sim" title="模拟模式演示值">模拟</span>}</td>
           <td className={`num ${VALUE_COLOR[lv]}`}>{signedV(r.valueV)}</td>
           <td className={lv === 0 ? 'st-normal' : `st-${lv}`}>{STATUS_TEXT[lv]}</td>
-          <td className="temp">{r.temperature !== '--' && r.humidity !== '--' ? `${r.temperature} / ${r.humidity}` : '--'}</td>
-          <td>{r.time}</td>
+          <td className="temp">{r.temperature !== '--' && r.humidity !== '--' ? `${r.temperature} / ${r.humidity}` : '--'}</td>          <td>{r.time}</td>
         </tr>
       );
     });
@@ -85,7 +84,7 @@ export function RealtimeTable({ snapshot, locked = false, onOpenDetail }: Props)
       <div className="tbl-wrap" ref={marquee.boxRef} onMouseEnter={marquee.onMouseEnter} onMouseLeave={marquee.onMouseLeave}>
         <table>
           <colgroup>
-            <col style={{ width: '12%' }} /><col style={{ width: '30%' }} /><col style={{ width: '20%' }} />
+            <col style={{ width: '14%' }} /><col style={{ width: '28%' }} /><col style={{ width: '20%' }} />
             <col style={{ width: '9%' }} /><col style={{ width: '13%' }} /><col style={{ width: '16%' }} />
           </colgroup>
           <thead><tr><th>厂区</th><th>点位名称</th><th>静电电压(V)</th><th>状态</th><th>温湿度</th><th>时间</th></tr></thead>

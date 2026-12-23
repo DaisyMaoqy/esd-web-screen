@@ -62,3 +62,11 @@ export function durationText(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || !Number.isFinite(ms)) return '—';
   return agoWord(Math.max(0, Math.round(ms / 1000)));
 }
+
+/** 时间戳/ISO → 当天钟点（HH:MM:SS），给「最后上报时刻」这类单元格用；解析不出来回 '--' */
+export function clockOf(at: string | number | null | undefined): string {
+  if (at === null || at === undefined || at === '') return '--';
+  const t = typeof at === 'number' ? at : Date.parse(at);
+  if (!Number.isFinite(t)) return '--';
+  return new Date(t).toLocaleTimeString('zh-CN', { hour12: false });
+}
