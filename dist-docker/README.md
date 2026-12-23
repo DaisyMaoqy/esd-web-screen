@@ -6,7 +6,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| `esd-web-screen-images-YYYYMMDDHHMMSS.tar` | 离线镜像（约 85MB），含前端 Nginx 镜像 + 后端 Node 镜像；文件名带构建时间戳，历史包保留不覆盖 |
+| `esd-web-screen-images-YYYYMMDDHHMMSS.zip` | 离线镜像（约 85MB，压缩后几乎同体积），**zip 内是 `docker save` 出的同名 `.tar`**；含前端 Nginx 镜像 + 后端 Node 镜像；文件名带构建时间戳，历史包保留不覆盖 |
 | `docker-compose.yml` | 离线部署专用编排（已移除 build 段，只加载预构建镜像） |
 | `.env.demo` | **演示配置**：密码/JWT 密钥已填好固定演示值，开箱即用（非生产） |
 | `.env.example` | 空白模板，生产部署用，需自行填写全部密钥 |
@@ -18,11 +18,12 @@
 
 1. 将本目录所有文件拷到目标机同一文件夹。
 
-2. 载入镜像：
+2. 解压并载入镜像：
    ```powershell
+   Expand-Archive -LiteralPath esd-web-screen-images-YYYYMMDDHHMMSS.zip -DestinationPath .
    docker load -i esd-web-screen-images-YYYYMMDDHHMMSS.tar
    ```
-   （把 `YYYYMMDDHHMMSS` 换成实际文件名的时间戳，如 `esd-web-screen-images-20261221113101.tar`；只拷最新时间戳的那个包）
+   （把 `YYYYMMDDHHMMSS` 换成实际文件名的时间戳，如 `esd-web-screen-images-20261222170440.zip`；只拷最新时间戳的那个包。Linux 用 `unzip`，Windows 也可直接右键「全部解压缩」）
    验证：`docker images` 应看到 `esd-web-screen-frontend:1.0.0` 和 `esd-web-screen-backend:1.0.0`。
 
 3. 生成配置，二选一：

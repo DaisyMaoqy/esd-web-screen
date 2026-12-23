@@ -169,7 +169,7 @@ cp .env.example .env      # 填第三方接口地址/令牌、数据库地址、
 docker compose up -d --build
 curl http://127.0.0.1:8080/api/v1/ready
 ```
-详见 `docs/DEPLOY.md`。本机镜像构建命令与离线镜像包（`docker save` / `docker load`，适合内网隔离环境）见 `docs/DEV-LOCAL.md`。
+详见 `docs/DEPLOY.md`。本机镜像构建命令与离线镜像包见 `docs/DEV-LOCAL.md`：内网隔离环境用 `build-images.bat` 出包，**镜像包一律以 `.zip` 交付**（zip 内是 `docker save` 的同名 `.tar`，对方先解压再 `docker load -i`），出包后只留 zip、不留裸 tar。
 
 ## 六、待第三方确认（不影响当前开发，切换只改配置/适配器）
 

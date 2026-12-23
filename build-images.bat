@@ -2,49 +2,63 @@
 setlocal EnableDelayedExpansion
 chcp 65001 >nul
 
-REM 构建并导出 ESD 大屏离线镜像包
-REM 文件名带时间戳，每次生成新包，不覆盖历史包
-REM 用法：双击运行，或在项目根目录执行 build-images.bat
+REM Build and export the ESD offline image package.
+REM Output is a ZIP that contains the docker-save TAR (delivery always ships zip).
+REM File name carries a timestamp; historical packages are kept, never overwritten.
+REM Usage: double-click, or run build-images.bat in the project root.
 
 cd /d "%~dp0"
 
 echo ============================================
-echo   ESD 大屏 - 构建并导出离线镜像包
+echo   ESD screen - build and export offline images
 echo ============================================
 echo.
 
-REM 1. 用当前时间生成时间戳 YYYYMMDDHHMMSS（用 PowerShell，避免 wmic 被安全软件拦截）
+REM 1. Timestamp YYYYMMDDHHMMSS (via PowerShell, wmic is often blocked by AV)
 for /f %%I in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMddHHmmss"') do set "TS=%%I"
 if not defined TS (
-  echo [错误] 无法获取系统时间，请检查 PowerShell 是否可用。
+  echo [ERROR] Cannot read system time. Check that PowerShell is available.
   exit /b 1
 )
 
-set "OUT=dist-docker\esd-web-screen-images-%TS%.tar"
+set "TAR=dist-docker\esd-web-screen-images-%TS%.tar"
+set "ZIP=dist-docker\esd-web-screen-images-%TS%.zip"
 
-echo [1/3] 构建前后端镜像...
+echo [1/4] Building frontend and backend images...
 docker compose build
 if errorlevel 1 (
-  echo [错误] 镜像构建失败，已中止导出。
+  echo [ERROR] Image build failed. Export aborted.
   exit /b 1
 )
 
 echo.
-echo [2/3] 导出离线镜像包...
-echo   输出: %OUT%
+echo [2/4] Exporting images with docker save...
+echo   temp: %TAR%
 if not exist dist-docker mkdir dist-docker
-docker save -o "%OUT%" esd-web-screen-frontend:1.0.0 esd-web-screen-backend:1.0.0
+docker save -o "%TAR%" esd-web-screen-frontend:1.0.0 esd-web-screen-backend:1.0.0
 if errorlevel 1 (
-  echo [错误] 镜像导出失败。
+  echo [ERROR] docker save failed.
   exit /b 1
 )
 
 echo.
-echo [3/3] 完成，当前 dist-docker 目录下的镜像包:
-dir /b dist-docker\esd-web-screen-images-*.tar
+echo [3/4] Compressing to zip...
+echo   output: %ZIP%
+powershell -NoProfile -Command "Compress-Archive -LiteralPath '%TAR%' -DestinationPath '%ZIP%' -CompressionLevel Optimal -Force -ErrorAction Stop"
+if not exist "%ZIP%" (
+  echo [ERROR] Compress-Archive failed. The tar is kept: %TAR%
+  exit /b 1
+)
+REM Only the zip is delivered; drop the bare tar to avoid shipping 2x the bytes.
+del /q "%TAR%"
 
 echo.
-echo 提示: 历史包保留不删。交付第三方时只拷贝最新时间戳的那个 tar，
-echo       并将 dist-docker 下的 docker-compose.yml / .env.demo / .env.example / README.md 一并拷出。
+echo [4/4] Done. Image packages in dist-docker:
+dir /b dist-docker\esd-web-screen-images-*.zip
+
+echo.
+echo Note: historical packages are kept. Hand over only the newest zip.
+echo       Unzip it first, then run: docker load -i esd-web-screen-images-^<timestamp^>.tar
+echo       Also copy docker-compose.yml / .env.demo / .env.example / README.md from dist-docker.
 echo.
 pause
