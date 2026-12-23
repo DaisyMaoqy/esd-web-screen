@@ -14,7 +14,10 @@ interface Props {
 
 type Tab = 'realtime' | 'history';
 const LVN = ['正常', '一级', '二级', '三级'];
-const fmtV = (v: number | null): string => v == null ? '--' : `${v > 0 ? '+' : ''}${Math.round(v).toLocaleString('en-US')} V`;
+/** 设备统计数值：不带正号（正峰值/负峰值/平均值统一按原值显示，负值保留 '-'） */
+const fmtV = (v: number | null): string => v == null ? '--' : `${Math.round(v).toLocaleString('en-US')} V`;
+/** 温湿度保留一位小数（设备上报的是长浮点，如 24.43436050415） */
+const fmtOne = (v: number | null | undefined): string => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(1) : '--');
 const fmtClock = (t: string | null | undefined): string => {
   if (!t) return '--';
   const d = new Date(t);
@@ -173,8 +176,8 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
               </div>
               <div className="gauge-minis">
                 <div className="mini-row">
-                  <div className="mini-stat"><b>{point?.temperature ?? detail?.point.temperature ?? '--'}</b><span>温度 ℃</span></div>
-                  <div className="mini-stat"><b>{point?.humidity ?? detail?.point.humidity ?? '--'}</b><span>湿度 %</span></div>
+                  <div className="mini-stat"><b>{fmtOne(point?.temperature ?? detail?.point.temperature)}</b><span>温度 ℃</span></div>
+                  <div className="mini-stat"><b>{fmtOne(point?.humidity ?? detail?.point.humidity)}</b><span>湿度 %</span></div>
                 </div>
                 <div className="mini-row">
                   <div className="mini-stat"><b>{fmtClock(point?.updatedAt ?? detail?.point.updatedAt)}</b><span>最后更新</span></div>
