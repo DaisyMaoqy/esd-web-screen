@@ -29,13 +29,12 @@ function Kpi({ tone, icon, value, label }: {
 
 /**
  * 左列：实时概况 + 静电报警统计，布局与口径对齐 esd-screen-monitor 的
- * col-left.html / kpi.js（在线传感器、离线、接入点位、在线率 + 两条细条；一/二/三级报警、峰值(V)）。
+ * col-left.html / kpi.js（在线传感器、离线、接入点位、在线率四宫格 + 设备采集速度；一/二/三级报警、峰值(V)）。
  */
 export function OverviewPanel({ overview }: Props) {
   const o = overview;
   const total = o?.totalPoints ?? 0;
   const onlineRateText = o && total > 0 ? `${o.onlineRate.toFixed(2)}%` : '--';
-  const normalRateText = o && o.onlinePoints > 0 ? `${o.normalRate.toFixed(2)}%` : '--';
   // 设备采集速度：后端按传感器报文节奏实测，上位机改「读取速度」后自动跟随。
   // 多采集程序时按「主值 + 台数 + 跨档区间」显示。
   const fast = o?.dataIntervalMs ?? null;
@@ -60,12 +59,6 @@ export function OverviewPanel({ overview }: Props) {
             <Kpi tone="c-blue" icon="rate" value={onlineRateText} label="在线率" />
           </div>
           <div className="gls-footer">
-            <div className="gls-line"><span className="gls-lbl">在线率</span>
-              <div className="gls-bar"><span style={{ width: `${o?.onlineRate ?? 0}%` }} /></div>
-              <span className="gls-val">{onlineRateText}</span></div>
-            <div className="gls-line"><span className="gls-lbl">在线点位正常率</span>
-              <div className="gls-bar"><span style={{ width: `${o?.normalRate ?? 0}%` }} /></div>
-              <span className="gls-val">{normalRateText}</span></div>
             <div className="gls-cadence"><span className="gls-lbl">设备采集速度</span>
               <span className="gls-val">{cadenceText}</span></div>
           </div>
