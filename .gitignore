@@ -4,7 +4,8 @@ dist/
 build/
 *.tsbuildinfo
 coverage/
-# 交付包（前端 tar + 后端源码，带时间戳一批一个目录，20MB 级，不入库）
+# 交付包（前端 tar + 后端源码，一批一个带时间戳的目录，20MB 级，不入库）
+交付包/
 交付包-esd-web-screen-*/
 
 # ---- 本地环境 / 密钥（.env.example / .env.demo 为模板，需提交） ----
