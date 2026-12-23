@@ -239,6 +239,12 @@ export interface LiveIoBinding {
   threshold: number | null;
   /** 停止（释放）阈值，设备侧维护；当前固件未上报时为 null，网页只回填显示「--」 */
   stopThreshold: number | null;
+  /** 阈值来源：manual=独立手动阈值，follow-alarm-level3=跟随三级报警；旧报文可能缺省 */
+  thresholdMode?: string | null;
+  /** 兼容别名：启动阈值的原始字段 */
+  startThreshold?: number | null;
+  /** 兼容别名：停止阈值的原始字段 */
+  stopThresholdV?: number | null;
 }
 
 /** 一台模拟 IO / 继电器串口服务器的实时状态（AnalogIoState + 绑定关系） */
@@ -253,6 +259,19 @@ export interface LiveIoDevice {
   /** DO1~DO4 开关状态，固定长度 4 */
   do: boolean[];
   bindings: LiveIoBinding[];
+  /** 继电器是否启用（桌面端本地配置扩展字段） */
+  enabled?: boolean | null;
+  /** Modbus 从站地址 */
+  slaveId?: number | null;
+  /** 当前绑定/配置的 DO 通道；与 bindings[].channel 同源 */
+  channel?: number | null;
+  /** 常闭触点逻辑反转；大屏内部字段名为 reverseDirection */
+  invertLogic?: boolean | null;
+  reverseDirection?: boolean | null;
+  /** 单次连接/读写超时，ms */
+  connectTimeoutMs?: number | null;
+  /** 断线重连间隔，ms */
+  reconnectMs?: number | null;
 }
 
 /** 一条实时采集链路（按传感器上报的串口服务器 IP:端口 分组） */

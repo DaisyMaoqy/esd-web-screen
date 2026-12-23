@@ -97,10 +97,21 @@ export interface LiveIoBinding {
   threshold: number | null;
   /** 停止（释放）阈值，设备当前固件未上报时为 null（网页显示「--」） */
   stopThreshold?: number | null;
+  /** 阈值来源：manual=手动阈值，follow-alarm-level3=跟随三级报警 */
+  thresholdMode?: string | null;
+  startThreshold?: number | null;
+  stopThresholdV?: number | null;
 }
 export interface LiveIoDevice {
   ip: string; port: number; connected: boolean; ageMs: number | null;
   stale: boolean; do: boolean[]; bindings: LiveIoBinding[];
+  enabled?: boolean | null;
+  slaveId?: number | null;
+  channel?: number | null;
+  invertLogic?: boolean | null;
+  reverseDirection?: boolean | null;
+  connectTimeoutMs?: number | null;
+  reconnectMs?: number | null;
 }
 export interface LiveLink {
   linkId: string; host: string; port: number | null;

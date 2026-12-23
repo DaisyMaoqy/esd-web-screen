@@ -26,6 +26,16 @@ const clockText = (iso: string): string => {
 };
 /** liveIo.ageMs 同样是「距今多长」的时长，走 durationText */
 const agoLabel = (ms: number | null): string => ms === null ? '从未上报' : durationText(ms);
+const thresholdModeLabel = (mode?: string | null): string => {
+  if (mode === 'manual') return '本机手动阈值';
+  if (mode === 'follow-alarm-level3') return '跟随三级报警值';
+  return '未上报';
+};
+const dash = (value: string | number | boolean | null | undefined): string => {
+  if (value === null || value === undefined || value === '') return '--';
+  if (typeof value === 'boolean') return value ? '是' : '否';
+  return String(value);
+};
 /** 默认模拟模式：只记录不驱动，避免误动作真实设备 */
 const DEFAULT_FAN: FanConfigInput = {
   enabled: true, autoMode: false, startThresholdV: 500, stopThresholdV: 200,
@@ -219,7 +229,8 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
                     {/* 阈值以设备侧上报为准（与右侧「继电器实时状态」同源），不再用网页默认值冒充 */}
                     <div className="cfg-ro-row"><i>启动阈值</i><em className="mono">{liveBinding?.threshold != null ? `${liveBinding.threshold} V` : '--'}</em></div>
                     <div className="cfg-ro-row"><i>停止阈值</i><em className="mono">{liveBinding?.stopThreshold != null ? `${liveBinding.stopThreshold} V` : '--'}</em></div>
-                    <div className="cfg-note">该点位由上位机实时采集：运行状态与启停阈值以设备侧为准，网页只回填显示当前值，不在此修改。停止阈值设备暂未上报，后续上报即自动回填。</div>
+                    <div className="cfg-ro-row"><i>阈值来源</i><em>{thresholdModeLabel(liveBinding?.thresholdMode)}</em></div>
+                    <div className="cfg-note">该点位由上位机实时采集：运行状态与启停阈值以设备侧为准，网页只回填显示当前值，不在此修改。阈值来源为“跟随三级报警”时，启动线由桌面端报警配置联动生成；停止阈值未上报时显示“--”。</div>
                   </div>
                 ) : <>
                   <label className="chk"><input type="checkbox" checked={draft.enabled} onChange={e => setDraft(d => ({ ...d, enabled: e.target.checked }))} />启用该点位风机（停用后拒绝一切控制命令）</label>
@@ -256,9 +267,17 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
                             {liveBinding?.threshold != null && <span className="cfg-live-do-th">阈值 {liveBinding.threshold}V</span>}
                           </div>
                         </div>
+                        <div className="cfg-ro cfg-live-params">
+                          <div className="cfg-ro-row"><i>从站地址</i><em className="mono">{dash(liveIo?.slaveId)}</em></div>
+                          <div className="cfg-ro-row"><i>DO 路号</i><em className="mono">{dash(liveIo?.channel ?? liveCh)}</em></div>
+                          <div className="cfg-ro-row"><i>常闭反转</i><em>{dash(liveIo?.invertLogic ?? liveIo?.reverseDirection)}</em></div>
+                          <div className="cfg-ro-row"><i>继电器启用</i><em>{dash(liveIo?.enabled)}</em></div>
+                          <div className="cfg-ro-row"><i>连接超时</i><em className="mono">{liveIo?.connectTimeoutMs != null ? `${liveIo.connectTimeoutMs} ms` : '--'}</em></div>
+                          <div className="cfg-ro-row"><i>重连间隔</i><em className="mono">{liveIo?.reconnectMs != null ? `${liveIo.reconnectMs} ms` : '--'}</em></div>
+                        </div>
                       </div>
                     )}
-                    <div className="cfg-note">该点位是上位机实时采集的真实风机：继电器地址、从站与 DO 路号由设备侧决定，网页只读展示实时状态与动作结果，不在此修改。</div>
+                    <div className="cfg-note">该点位是上位机实时采集的真实风机：继电器地址、从站、DO 路号、常闭逻辑和超时参数由桌面端/设备侧决定，网页只读展示实时状态与动作结果，不在此修改。</div>
                   </div>
                 )}
 

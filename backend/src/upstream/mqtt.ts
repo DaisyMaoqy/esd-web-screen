@@ -55,6 +55,13 @@ const numOrNull = (v: unknown): number | null => {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 };
+const boolOrNull = (v: unknown): boolean | null => {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'boolean') return v;
+  if (v === 1 || v === '1' || v === 'true' || v === 'yes') return true;
+  if (v === 0 || v === '0' || v === 'false' || v === 'no') return false;
+  return null;
+};
 
 /** SensorStat.state / SensorData.stat 枚举：0 串口断、1 IP 断、2 传感器超时、4 已断开 */
 const OFFLINE_CODES = new Set([0, 1, 2, 4]);
@@ -106,6 +113,17 @@ interface IoState {
   ts: number;
 }
 
+/** analogIoBindingsRet 中一台 IO 设备的继电器连接/接线扩展参数 */
+interface IoDeviceMeta {
+  enabled: boolean | null;
+  slaveId: number | null;
+  channel: number | null;
+  invertLogic: boolean | null;
+  reverseDirection: boolean | null;
+  connectTimeoutMs: number | null;
+  reconnectMs: number | null;
+}
+
 /** 传感器最近一次 SensorData 之外的元信息，供命名与状态判定 */
 interface SensorMeta {
   name: string;
@@ -152,6 +170,8 @@ export class MqttUpstreamClient implements UpstreamClient {
   private ioStates = new Map<string, IoState>();
   /** DO 绑定关系：key = `${ip}:${port}`，channel(1~4) → 绑定详情（含传感器编号/名称/阈值） */
   private bindings = new Map<string, Map<number, LiveIoBinding>>();
+  /** 继电器连接/接线参数：key = `${ip}:${port}`，来自 analogIoBindingsRet 设备对象 */
+  private ioMeta = new Map<string, IoDeviceMeta>();
 
   /** 实时点位表：每个传感器只保留最新一条读数（key = sensorNumber，Map 天然去重） */
   private readings = new Map<string, Reading>();
@@ -576,28 +596,47 @@ export class MqttUpstreamClient implements UpstreamClient {
       return;
     }
     const next = new Map<string, Map<number, LiveIoBinding>>();
+    const nextMeta = new Map<string, IoDeviceMeta>();
     for (const d of devices) {
       const ip = str(d.ip, '');
       const port = num(d.port, 0);
       if (!ip) continue;
+      const key = `${ip}:${port}`;
+      nextMeta.set(key, {
+        enabled: boolOrNull(d.enabled),
+        slaveId: numOrNull(d.slaveId),
+        channel: numOrNull(d.channel ?? d.doIndex),
+        invertLogic: boolOrNull(d.invertLogic),
+        reverseDirection: boolOrNull(d.reverseDirection),
+        connectTimeoutMs: numOrNull(d.connectTimeoutMs ?? d.connectTimeout),
+        reconnectMs: numOrNull(d.reconnectMs),
+      });
       const map = new Map<number, LiveIoBinding>();
       for (const b of asArray(d.bindings)) {
         const channel = num(b.channel, 0);
         const sensorNumber = str(b.sensorNumber, '');
         if (channel >= 1 && channel <= 4 && sensorNumber) {
+          const threshold = numOrNull(b.threshold ?? b.startThreshold ?? b.startThresholdV);
+          const stopThreshold = numOrNull(
+            b.stopThreshold ?? b.stopThresholdV ?? b.offThreshold ?? b.releaseThreshold
+          );
           map.set(channel, {
             channel,
             sensorNumber,
             sensorName: str(b.sensorName, ''),
-            threshold: numOrNull(b.threshold ?? b.startThreshold ?? b.startThresholdV),
+            threshold,
             // 停止阈值当前固件不报，回填为 null 让网页显示「--」；设备以后补上这个字段就自动带出来
-            stopThreshold: numOrNull(b.stopThreshold ?? b.stopThresholdV ?? b.offThreshold ?? b.releaseThreshold),
+            stopThreshold,
+            thresholdMode: typeof b.thresholdMode === 'string' ? b.thresholdMode : null,
+            startThreshold: threshold,
+            stopThresholdV: stopThreshold,
           });
         }
       }
-      next.set(`${ip}:${port}`, map);
+      next.set(key, map);
     }
     this.bindings = next;
+    this.ioMeta = nextMeta;
     logger.info('mqtt_bindings_ready', {
       devices: next.size,
       channels: [...next.values()].reduce((n, m) => n + m.size, 0),
@@ -1026,11 +1065,16 @@ export class MqttUpstreamClient implements UpstreamClient {
       if (s.online) a.online++;
     }
 
-    // 继电器 / 模拟 IO：ioStates 与 bindings 的并集
-    const ioKeys = new Set<string>([...this.ioStates.keys(), ...this.bindings.keys()]);
+    // 继电器 / 模拟 IO：实时状态、绑定关系和设备参数的并集
+    const ioKeys = new Set<string>([
+      ...this.ioStates.keys(),
+      ...this.bindings.keys(),
+      ...this.ioMeta.keys(),
+    ]);
     const ioDevices: LiveIoDevice[] = [];
     for (const key of ioKeys) {
       const io = this.ioStates.get(key);
+      const meta = this.ioMeta.get(key);
       const sep = key.lastIndexOf(':');
       const ip = io?.ip ?? key.slice(0, sep);
       const port = io?.port ?? (Number(key.slice(sep + 1)) || 0);
@@ -1045,6 +1089,7 @@ export class MqttUpstreamClient implements UpstreamClient {
         stale: ageMs === null || ageMs > env.MQTT_IO_STALE_MS,
         do: io ? io.do : [false, false, false, false],
         bindings: list,
+        ...(meta ?? {}),
       });
     }
     ioDevices.sort((a, b) => a.ip.localeCompare(b.ip) || a.port - b.port);
