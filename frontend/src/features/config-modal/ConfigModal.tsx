@@ -162,6 +162,16 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
   const liveCh = liveSensor?.doChannel ?? null;
   const liveOn = Boolean(liveIo?.do[(liveCh ?? 1) - 1]);
   const liveBinding = liveCh ? liveIo?.bindings.find(b => b.channel === liveCh) : undefined;
+  const isActiveDeviceChannel = liveCh !== null && liveIo?.thresholdChannel === liveCh;
+  const liveStartThreshold = liveBinding?.threshold
+    ?? (isActiveDeviceChannel ? liveIo?.threshold : null)
+    ?? null;
+  const liveStopThreshold = liveBinding?.stopThreshold
+    ?? (isActiveDeviceChannel ? liveIo?.stopThreshold : null)
+    ?? null;
+  const liveThresholdMode = liveBinding?.thresholdMode
+    ?? (isActiveDeviceChannel ? (liveIo?.thresholdMode ?? liveIo?.thresholdSource) : null)
+    ?? null;
 
   return (
     <div className="modal-mask" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
@@ -228,9 +238,9 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
                     {/* 当前只有「按阈值自动联动」这一种；远程手动控制要下发指令，尚未开放 */}
                     <div className="cfg-ro-row"><i>联动方式</i><em>按阈值自动联动（60s 节流）</em></div>
                     {/* 阈值以设备侧上报为准（与右侧「继电器实时状态」同源），不再用网页默认值冒充 */}
-                    <div className="cfg-ro-row"><i>启动阈值</i><em className="mono">{liveBinding?.threshold != null ? `${liveBinding.threshold} V` : '--'}</em></div>
-                    <div className="cfg-ro-row"><i>停止阈值</i><em className="mono">{liveBinding?.stopThreshold != null ? `${liveBinding.stopThreshold} V` : '--'}</em></div>
-                    <div className="cfg-ro-row"><i>阈值来源</i><em>{thresholdModeLabel(liveBinding?.thresholdMode)}</em></div>
+                    <div className="cfg-ro-row"><i>启动阈值</i><em className="mono">{liveStartThreshold != null ? `${liveStartThreshold} V` : '--'}</em></div>
+                    <div className="cfg-ro-row"><i>停止阈值</i><em className="mono">{liveStopThreshold != null ? `${liveStopThreshold} V` : '--'}</em></div>
+                    <div className="cfg-ro-row"><i>阈值来源</i><em>{thresholdModeLabel(liveThresholdMode)}</em></div>
                     <div className="cfg-note">该点位由上位机实时采集：运行状态与启停阈值以设备侧为准，网页只回填显示当前值，不在此修改。阈值来源为“跟随三级报警”时，启动线由桌面端报警配置联动生成；停止阈值未上报时显示“--”。传感器的三级报警阈值见「点位详情 → 设备统计」，不在此处重复。</div>
                   </div>
                 ) : <>

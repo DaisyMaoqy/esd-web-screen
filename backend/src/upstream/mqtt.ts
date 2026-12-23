@@ -122,6 +122,12 @@ interface IoDeviceMeta {
   reverseDirection: boolean | null;
   connectTimeoutMs: number | null;
   reconnectMs: number | null;
+  /** 单风机/单 DO 上位机可把当前通道阈值放在设备级；多通道时仍以 bindings[] 为准 */
+  threshold: number | null;
+  stopThreshold: number | null;
+  thresholdMode: string | null;
+  thresholdSource: string | null;
+  thresholdChannel: number | null;
 }
 
 /** 传感器最近一次 SensorData 之外的元信息，供命名与状态判定 */
@@ -602,36 +608,66 @@ export class MqttUpstreamClient implements UpstreamClient {
       const port = num(d.port, 0);
       if (!ip) continue;
       const key = `${ip}:${port}`;
+      const deviceChannel = numOrNull(d.channel ?? d.doIndex);
+      const deviceThreshold = numOrNull(
+        d.threshold ?? d.startThreshold ?? d.startThresholdV
+      );
+      const deviceStopThreshold = numOrNull(
+        d.stopThreshold ?? d.stopThresholdV ?? d.offThreshold ?? d.releaseThreshold
+      );
+      const deviceThresholdMode = str(d.thresholdMode ?? d.thresholdSource, '') || null;
+      const rawBindings = asArray(d.bindings)
+        .map((b) => ({
+          channel: num(b.channel, 0),
+          sensorNumber: str(b.sensorNumber, ''),
+          sensorName: str(b.sensorName, ''),
+          threshold: numOrNull(b.threshold ?? b.startThreshold ?? b.startThresholdV),
+          stopThreshold: numOrNull(
+            b.stopThreshold ?? b.stopThresholdV ?? b.offThreshold ?? b.releaseThreshold
+          ),
+          thresholdMode: str(b.thresholdMode ?? b.thresholdSource, '') || null,
+        }))
+        .filter((b) => b.channel >= 1 && b.channel <= 4 && b.sensorNumber);
+
+      // 单风机/单 DO 上位机常把当前阈值放在设备级；多通道设备只在活动 DO 路使用该兜底。
+      const activeChannel = deviceChannel && rawBindings.some((b) => b.channel === deviceChannel)
+        ? deviceChannel
+        : rawBindings.length === 1
+          ? rawBindings[0].channel
+          : null;
+
       nextMeta.set(key, {
         enabled: boolOrNull(d.enabled),
         slaveId: numOrNull(d.slaveId),
-        channel: numOrNull(d.channel ?? d.doIndex),
+        channel: deviceChannel,
         invertLogic: boolOrNull(d.invertLogic),
         reverseDirection: boolOrNull(d.reverseDirection),
         connectTimeoutMs: numOrNull(d.connectTimeoutMs ?? d.connectTimeout),
         reconnectMs: numOrNull(d.reconnectMs),
+        threshold: deviceThreshold,
+        stopThreshold: deviceStopThreshold,
+        thresholdMode: deviceThresholdMode,
+        thresholdSource: deviceThresholdMode,
+        thresholdChannel: activeChannel,
       });
+
       const map = new Map<number, LiveIoBinding>();
-      for (const b of asArray(d.bindings)) {
-        const channel = num(b.channel, 0);
-        const sensorNumber = str(b.sensorNumber, '');
-        if (channel >= 1 && channel <= 4 && sensorNumber) {
-          const threshold = numOrNull(b.threshold ?? b.startThreshold ?? b.startThresholdV);
-          const stopThreshold = numOrNull(
-            b.stopThreshold ?? b.stopThresholdV ?? b.offThreshold ?? b.releaseThreshold
-          );
-          map.set(channel, {
-            channel,
-            sensorNumber,
-            sensorName: str(b.sensorName, ''),
-            threshold,
-            // 停止阈值当前固件不报，回填为 null 让网页显示「--」；设备以后补上这个字段就自动带出来
-            stopThreshold,
-            thresholdMode: typeof b.thresholdMode === 'string' ? b.thresholdMode : null,
-            startThreshold: threshold,
-            stopThresholdV: stopThreshold,
-          });
-        }
+      for (const b of rawBindings) {
+        const isActiveChannel = activeChannel === b.channel;
+        const threshold = b.threshold ?? (isActiveChannel ? deviceThreshold : null);
+        const stopThreshold = b.stopThreshold ?? (isActiveChannel ? deviceStopThreshold : null);
+        const thresholdMode = b.thresholdMode ?? (isActiveChannel ? deviceThresholdMode : null);
+        map.set(b.channel, {
+          channel: b.channel,
+          sensorNumber: b.sensorNumber,
+          sensorName: b.sensorName,
+          threshold,
+          // 停止阈值未在绑定级上报时，按活动 DO 路的设备级字段兜底；仍无值则网页显示「--」。
+          stopThreshold,
+          thresholdMode,
+          startThreshold: threshold,
+          stopThresholdV: stopThreshold,
+        });
       }
       next.set(key, map);
     }

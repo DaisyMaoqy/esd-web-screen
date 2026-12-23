@@ -280,6 +280,15 @@ export interface LiveIoDevice {
   connectTimeoutMs?: number | null;
   /** 断线重连间隔，ms */
   reconnectMs?: number | null;
+  /** 单风机场景下设备级当前启动阈值；多通道时仍以 bindings[] 为准 */
+  threshold?: number | null;
+  /** 单风机场景下设备级当前停止阈值 */
+  stopThreshold?: number | null;
+  /** 设备级阈值来源；与 bindings[].thresholdMode 同义 */
+  thresholdMode?: string | null;
+  thresholdSource?: string | null;
+  /** 设备级阈值对应的活动 DO 通道 */
+  thresholdChannel?: number | null;
 }
 
 /** 一条实时采集链路（按传感器上报的串口服务器 IP:端口 分组） */

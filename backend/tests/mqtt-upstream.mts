@@ -71,6 +71,16 @@ const bindings = {
   },
 };
 
+// 模拟部分上位机只在设备级维护当前 DO 路的风机阈值；通道级 threshold 缺省，
+// 大屏应按当前活动通道（channel=1）兜底，而不是把网页显示成 --。
+const firstIoDevice = bindings.data.devices[0];
+firstIoDevice.channel = 1;
+firstIoDevice.threshold = 1500;
+firstIoDevice.stopThreshold = 1200;
+firstIoDevice.thresholdMode = 'follow-alarm-level3';
+firstIoDevice.thresholdSource = 'follow-alarm-level3';
+delete (firstIoDevice.bindings[0] as { threshold?: number }).threshold;
+
 const sensorConfig = {
   msgType: 'sensorConfigRet',
   machineId: 'machine-001',
@@ -147,6 +157,16 @@ eq('SN1 电压(elec)', byId.get(K('SN000001'))?.fieldV, 350);
 eq('SN1 温湿度', [byId.get(K('SN000001'))?.temperature, byId.get(K('SN000001'))?.humidity], [25.6, 42.8]);
 eq('SN1 分区(lineId)', byId.get(K('SN000001'))?.area, 'LINE-01');
 eq('SN1 风机(DO1=1)', byId.get(K('SN000001'))?.fanStatus, 'run');
+
+const liveTopology = client.liveTopology();
+const liveSn1 = liveTopology.links.flatMap(link => link.sensors).find(s => s.sensorNumber === 'SN000001');
+const liveIo1 = liveTopology.ioDevices.find(d => d.ip === '192.168.1.10' && d.port === 5000);
+eq('SN1 启动阈值支持设备级兜底', liveSn1?.fanStartV, 1500);
+eq('SN1 停止阈值支持设备级兜底', liveSn1?.fanStopV, 1200);
+eq('SN1 阈值来源支持设备级兜底', liveSn1?.fanThresholdMode, 'follow-alarm-level3');
+eq('DO1 绑定阈值已回填', liveIo1?.bindings.find(b => b.channel === 1)?.threshold, 1500);
+eq('DO1 阈值来源已回填', liveIo1?.bindings.find(b => b.channel === 1)?.thresholdMode, 'follow-alarm-level3');
+
 eq('SN2 风机(电压报警但DO2=0)', byId.get(K('SN000002'))?.fanStatus, 'stop');
 eq('SN5 风机(电压低但DO3=1)', byId.get(K('SN000005'))?.fanStatus, 'run');
 eq('SN6 风机(绑定DO4=0)', byId.get(K('SN000006'))?.fanStatus, 'stop');

@@ -116,6 +116,11 @@ export interface LiveIoDevice {
   reverseDirection?: boolean | null;
   connectTimeoutMs?: number | null;
   reconnectMs?: number | null;
+  threshold?: number | null;
+  stopThreshold?: number | null;
+  thresholdMode?: string | null;
+  thresholdSource?: string | null;
+  thresholdChannel?: number | null;
 }
 export interface LiveLink {
   linkId: string; host: string; port: number | null;

@@ -7,7 +7,7 @@
 > **2026-12-22 晚间增量**：① 采样历史落库（A2/D2 状态更新）；② **取消「恢复上一版」**——参数整份保存、不存本地快照，回滚走第三方版本历史（A3 状态更新）；③ 新增 **MQTT 原始报文留痕** `DATA_DIR/mqtt-raw.log` + 管理员接口 `GET /api/v1/diagnostics/mqtt-raw`（现场追溯用，默认生产不写）；④ 移除 PostgreSQL 驱动，只留 mysql/memory；⑤ 离线态统一呈现（卡片/实时表/链路配置）、告警改顶栏下播报条、实时表只留在线上点位
 > **交付形态（已定）**：前端我方打包交付、后端交源码给北京侧、上线前改参数（见 D 与 F 节）
 > **2026-12-23 增量**：第三方 MQTT 报文没有每传感器三级阈值；新增**我方上位机上报约定** `docs/上位机报警阈值上报协议-v1.md`（`sensorConfigRet`/`SensorData` 带 `alarmLevels:{level1,level2,level3}`），大屏已兼容解析并接入判级（优先级：上位机上报 > 链路通道独立阈值 > 全局阈值），第三方不发该字段时行为不变
-> **2026-12-23 联动字段增量**：`analogIoBindingsRet` 已额外接收并在实时拓扑/风机配置只读弹窗展示 `stopThreshold`、`thresholdMode`、`slaveId`、`invertLogic/reverseDirection`、`connectTimeoutMs`、`reconnectMs`；桌面端当前按约 1Hz 硬件轮询发布 `AnalogIoState`。`unitId` 仅在 `lineId` 为空时作为区域兜底，`subUnitId/svid/dvid` 当前没有页面或业务规则消费，桌面设置页已隐藏，但仍随兼容报文保留
+> **2026-12-23 联动字段增量**：`analogIoBindingsRet` 已额外接收并在实时拓扑/风机配置只读弹窗展示 `stopThreshold`、`thresholdMode`、`thresholdSource`、`slaveId`、`invertLogic/reverseDirection`、`connectTimeoutMs`、`reconnectMs`；桌面端当前按约 1Hz 硬件轮询发布 `AnalogIoState`。单风机场景下，桌面端同时在 `devices[]` 设备级镜像当前通道的 `threshold/stopThreshold/thresholdMode/thresholdSource/thresholdChannel`，大屏按“绑定级字段 → 活动 DO 通道对应的设备级字段”解析；多 DO 通道仍以各自 `bindings[]` 为准。MQTT 连接成功及传感器/报警/风机/继电器配置保存后，桌面端还会主动推送两份配置快照。`unitId` 仅在 `lineId` 为空时作为区域兜底，`subUnitId/svid/dvid` 当前没有页面或业务规则消费，桌面设置页已隐藏，但仍随兼容报文保留
 
 状态说明：`⛔ 阻塞` = 不做就无法上线；`⚠️ 待确认` = 能先跑但结果可能不准；`✅ 已具备` = 无需再要。
 
