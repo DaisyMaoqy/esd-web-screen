@@ -72,7 +72,8 @@ export function Alerts({ snapshot, notice, conn, lastAlarm, locked = false, onDi
     });
   }, [tick]);
 
-  const noticeAlive = !locked && Boolean(notice) && Date.now() - noticeAt < NOTICE_TTL_MS;
+  // 操作提示（含「登录已过期，请重新登录」这类会话提示）照常展示，锁屏时也保留：只压 10s，之后回落到锁屏文案
+  const noticeAlive = Boolean(notice) && Date.now() - noticeAt < NOTICE_TTL_MS;
   const latest = items[0];
 
   let lv: number | 'off' | 'lock' | 'none' = 'none';
@@ -80,9 +81,10 @@ export function Alerts({ snapshot, notice, conn, lastAlarm, locked = false, onDi
   let more = 0;
 
   if (locked) {
-    // 未登录：不播告警、不提示登录，只说明系统未启用（灰蓝中性色，不当成故障）
+    // 未登录：不播告警、不主动提示「请登录」，只说明系统未启用（灰蓝中性色，不当成故障）；
+    // 但如果刚发生过需要提示的事（如登录已过期），先把那句话说完
     lv = 'lock';
-    text = LOCKED_TEXT;
+    text = noticeAlive && notice ? notice : LOCKED_TEXT;
   } else if (conn === 'offline') {
     lv = 'off';
     text = '离线：正在重新连接实时数据通道';

@@ -55,7 +55,7 @@ export default function App() {
   // 前端按角色隐藏编辑入口；后端所有写接口另由 requireRole('admin') 强制校验
   const isAdmin = role === 'admin';
   const logout = async () => {
-    try { await api.logout(); pushNotice('已退出登录，切换为只读展示'); }
+    try { await api.logout(); pushNotice('已退出登录，界面已锁定'); }
     catch (e) { pushNotice(friendlyError(e)); }
   };
 
@@ -84,8 +84,8 @@ export default function App() {
         authed={isAdmin} onNeedLogin={openLogin} onNotify={pushNotice} />
       <UserManageModal open={usersOpen} onClose={() => setUsersOpen(false)} onNotify={pushNotice} />
       <AlarmRecordsModal open={alarmsOpen} onClose={() => setAlarmsOpen(false)} snapshot={snapshot} />
-      <LoginDialog open={loginOpen} hint={loginHint} onClose={closeLogin}
-        onSuccess={(name, r) => pushNotice(`${name} 已登录（${r === 'admin' ? '管理员：可编辑配置与控制风机' : '普通用户：只读展示，不能编辑'}）`)} />
+      {/* 登录成功不再往播报条塞提示：顶栏的「已登录用户名/角色」本身就是结果，播报条留给告警 */}
+      <LoginDialog open={loginOpen} hint={loginHint} onClose={closeLogin} onSuccess={() => {}} />
       <PointDetailModal pointId={detailPointId} snapshot={view}
         onClose={() => setDetailPointId(null)} onNotify={pushNotice} />
     </div>
