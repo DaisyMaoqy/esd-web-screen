@@ -77,8 +77,9 @@
 /* ===== 告警播报条：占位在顶栏下方的一条，不遮挡卡片 ===== */
 .alarm-bar{flex:none;height:26px;display:flex;align-items:center;gap:10px;padding:0 12px;border:1px solid rgba(var(--line-rgb),.2);border-radius:var(--r-sm);background:linear-gradient(90deg,rgba(8,30,58,.85),rgba(8,30,58,.4));font-size:var(--fs-sm);color:var(--text-faint);overflow:hidden}
 .alarm-bar .ab-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);opacity:.75}
-.alarm-bar .ab-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.2px}
-.alarm-bar .ab-more{flex:none;font-size:var(--fs-xs);opacity:.75}
+.alarm-bar .ab-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.2px;animation:ab-fade .25s ease}
+.alarm-bar .ab-more{flex:none;font-size:var(--fs-xs);opacity:.75;font-variant-numeric:tabular-nums}
+@keyframes ab-fade{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
 .alarm-bar .ab-close{flex:none;background:none;border:none;color:inherit;opacity:.7;cursor:pointer;padding:0 2px;font-size:var(--fs-xs)}
 .alarm-bar .ab-close:hover{opacity:1}
 .alarm-bar.ab-1{border-color:rgba(var(--lv-1-rgb),.5);color:var(--lv-1);background:linear-gradient(90deg,rgba(var(--lv-1-rgb),.13),rgba(8,30,58,.45) 60%)}

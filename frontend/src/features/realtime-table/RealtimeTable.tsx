@@ -60,7 +60,8 @@ export function RealtimeTable({ snapshot, locked = false, onOpenDetail }: Props)
           <td>{r.point}{r.simulated && <span className="row-sim" title="模拟模式演示值">模拟</span>}</td>
           <td className={`num ${VALUE_COLOR[lv]}`}>{signedV(r.valueV)}</td>
           <td className={lv === 0 ? 'st-normal' : `st-${lv}`}>{STATUS_TEXT[lv]}</td>
-          <td className="temp">{r.temperature !== '--' && r.humidity !== '--' ? `${r.temperature} / ${r.humidity}` : '--'}</td>          <td>{r.time}</td>
+          <td className="temp">{r.temperature !== '--' && r.humidity !== '--' ? `${r.temperature} / ${r.humidity}` : '--'}</td>
+          <td>{r.time}</td>
         </tr>
       );
     });

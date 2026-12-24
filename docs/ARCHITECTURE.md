@@ -52,7 +52,7 @@
 | 原型模块 | 前端模块 | 数据来源 |
 |---|---|---|
 | 顶栏（时钟 / 标题 / SYSTEM ONLINE / 🔊 报警声） | `features/header` | `/snapshot.overview` + 本地时钟 + 连接状态 |
-| 告警播报条（顶栏下 26px 常驻占位） | `features/alerts` | `/snapshot.alerts` 队列，12s 内按等级播报，不再用 fixed 浮层遮挡卡片 |
+| 告警播报条（顶栏下 26px 常驻占位） | `features/alerts` | 取 `/snapshot.points` 中在线且 level>0 的当前告警，按等级排序逐条轮播（每条 3.5s，右侧 x/y 进度，悬停暂停），不再用 fixed 浮层遮挡卡片 |
 | 左列「实时概况 + 静电报警统计」（在线传感器/离线/接入点位/在线率 + 两条细条；一/二/三级报警/峰值(V)） | `features/overview` | `/snapshot.overview` 派生 KPI（口径对齐桌面工具 `kpi.js`，`peakV` 取 `TrendBuffer` 近 2 分钟窗口最大 `|V|`） |
 | 点位卡片（传感器 + 风机三态 SVG） | `features/point-cards` | `/snapshot.points`；静电压统一按 **V** 显示，正数带 `+`、负数带 `-`、判级按 `|V|`；离线点位显示 `--` 而非旧值 || 点位详情弹窗（新增，参照桌面工具 detail-modal） | `features/point-detail`（`Gauge` / `TrendChart`） | `/points/:id/detail`、`/points/:id/history` |
 | 底部「实时点位静电数据」表（只列在线点位；离线由表头「离线 N · 名称」胶囊 + 右侧离线表承载） | `features/realtime-table` | `/snapshot.readings` |

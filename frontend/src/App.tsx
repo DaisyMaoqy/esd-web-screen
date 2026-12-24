@@ -68,7 +68,7 @@ export default function App() {
         soundOn={sound.soundOn} soundServerOn={sound.serverOn} soundReady={sound.ready} soundCanEdit={sound.canEdit}
         soundBusy={sound.pending} onToggleSound={() => void sound.toggle()} />
       {/* 告警播报条占位在顶栏下方，不再以浮层压住右上角点位读数；未登录只说「系统未启用」 */}
-      <Alerts snapshot={view} notice={notice} conn={conn} lastAlarm={lastAlarm} locked={locked} onDismiss={() => pushNotice(null)} />
+      <Alerts snapshot={view} notice={notice} conn={conn} locked={locked} onDismiss={() => pushNotice(null)} />
       <div className="main">
         <OverviewPanel overview={view?.overview} />
         <PointCards snapshot={view} authed={isAdmin} locked={locked} onNeedLogin={openLogin}

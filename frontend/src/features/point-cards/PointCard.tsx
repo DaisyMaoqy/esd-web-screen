@@ -57,7 +57,7 @@ export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenD
       </div>
       <div className="icon-col">
         <div className="orbit-row">
-          <div className="orbit"><span className="spark s1" /><span className="spark s2" />{sensorSVG}</div>
+          <div className={`orbit sensor ${LEVEL_CLASS[point.level]}`}><span className="spark s1" /><span className="spark s2" />{sensorSVG}</div>
           <div className={`orbit fan ${FAN_STATE_CLASS[point.fanStatus]}`}>
             <FanIcon status={point.fanStatus} label={point.fanLabel} />
           </div>

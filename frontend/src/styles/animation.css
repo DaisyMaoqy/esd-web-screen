@@ -1,6 +1,7 @@
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.55}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}
-/* 风机运行态属于大屏必现工况标识，弱动效下仍保留叶片转动 */
-.orbit.fan-run .fan-blades{animation:spin 1.6s linear infinite!important}}
+/* 风机运行态、三级告警边框闪烁属于大屏必现工况/告警标识，弱动效下仍保留 */
+.orbit.fan-run .fan-blades{animation:spin 1.6s linear infinite!important}
+.card.alert-3{animation:alert-3-pulse 1.2s ease-in-out infinite!important}}
 @media (max-width:1100px){.card{grid-template-columns:39% 1fr}.legend .levels{gap:6px}.title{letter-spacing:2px}}
