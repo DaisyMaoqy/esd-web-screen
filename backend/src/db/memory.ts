@@ -121,7 +121,8 @@ export class MemoryStore implements Store {
     const levels = q.levels?.length ? q.levels : q.level !== undefined ? [q.level] : [];
     if (levels.length) rows = rows.filter(e => levels.includes(e.level));
     rows = [...rows].sort((a, b) => b.startTime.localeCompare(a.startTime));
-    return { total: rows.length, facets, rows: rows.slice(q.offset, q.offset + q.limit) };
+    const offset = Math.max(0, q.offset ?? 0);
+    return { total: rows.length, facets, rows: rows.slice(offset, offset + q.limit) };
   }
 
   /* ---------------- 历史采样（落库） ---------------- */

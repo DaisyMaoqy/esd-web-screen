@@ -320,7 +320,7 @@ export class MqttUpstreamClient implements UpstreamClient {
     updatedAt: string | null;
     minIntervalMs: number | null;
     maxIntervalMs: number | null;
-    machines: Array<{ machineId: string; sensors: number; intervalMs: number | null }>;
+    machines: Array<{ machineId: string; sensors: number; intervalMs: number | null; offlineTimeoutMs: number | null }>;
   } {
     const median = (arr: number[]): number | null => {
       if (!arr.length) return null;
@@ -344,6 +344,9 @@ export class MqttUpstreamClient implements UpstreamClient {
       machines.set(key, list);
     }
     const lastAt = Math.max(0, ...this.lastSampleAt.values());
+    // 每台采集程序的离线超时：按该机实测节奏 5 倍兜底，再与全局基线取大；无实测节奏时回落基线
+    const machineTimeout = (intervalMs: number | null): number | null =>
+      intervalMs === null ? null : Math.max(5 * intervalMs, env.MQTT_ONLINE_TIMEOUT_MS);
     return {
       intervalMs: overall,
       hz: overall ? Math.round((1000 / overall) * 10) / 10 : null,
@@ -351,11 +354,15 @@ export class MqttUpstreamClient implements UpstreamClient {
       updatedAt: lastAt ? new Date(lastAt).toISOString() : null,
       minIntervalMs: values.length ? Math.min(...values) : null,
       maxIntervalMs: values.length ? Math.max(...values) : null,
-      machines: [...machines.entries()].map(([machineId, l]) => ({
-        machineId,
-        sensors: l.length,
-        intervalMs: median(l),
-      })),
+      machines: [...machines.entries()].map(([machineId, l]) => {
+        const intervalMs = median(l);
+        return {
+          machineId,
+          sensors: l.length,
+          intervalMs,
+          offlineTimeoutMs: machineTimeout(intervalMs),
+        };
+      }),
     };
   }
 
@@ -370,6 +377,21 @@ export class MqttUpstreamClient implements UpstreamClient {
     arr.push(delta);
     if (arr.length > 60) arr.splice(0, arr.length - 60);
     this.sampleDeltas.set(sensorNumber, arr);
+  }
+
+  /**
+   * 点位离线超时：按所属采集程序（machineId）的实测节奏独立判定，
+   * 取 `max(5 × 该机间隔, 全局基线 MQTT_ONLINE_TIMEOUT_MS)`；该机无实测节奏时回落全局基线。
+   */
+  private offlineTimeoutFor(id: string): number {
+    const machineId = this.machineOf.get(id);
+    if (machineId) {
+      const sample = this.sampleStats().machines.find(m => m.machineId === machineId);
+      if (sample?.offlineTimeoutMs !== null && sample?.offlineTimeoutMs !== undefined) {
+        return sample.offlineTimeoutMs;
+      }
+    }
+    return env.MQTT_ONLINE_TIMEOUT_MS;
   }
 
   private countMessage(type: string): void {
@@ -840,7 +862,7 @@ export class MqttUpstreamClient implements UpstreamClient {
     const hidden = this.hiddenAliases();
     const points: PointSnapshot[] = [...this.latest.values()].filter(p => !hidden.has(p.id)).map(p => {
       const seen = this.lastSeen.get(p.id) ?? 0;
-      const fresh = now - seen <= env.MQTT_ONLINE_TIMEOUT_MS;
+      const fresh = now - seen <= this.offlineTimeoutFor(p.id);
       // 断链时整体降级：保留最后值但标记离线，避免界面闪空
       const online = this.connected && p.online && fresh;
       const hasValue = Number.isFinite(p.fieldV);
@@ -1002,7 +1024,7 @@ export class MqttUpstreamClient implements UpstreamClient {
     const now = Date.now();
     let online = 0;
     for (const p of this.latest.values()) {
-      const fresh = now - (this.lastSeen.get(p.id) ?? 0) <= env.MQTT_ONLINE_TIMEOUT_MS;
+      const fresh = now - (this.lastSeen.get(p.id) ?? 0) <= this.offlineTimeoutFor(p.id);
       const stat = this.statState.get(p.id);
       const statOk = !stat || (!OFFLINE_CODES.has(stat.code) && !OFFLINE_NAMES.has(stat.name));
       if (this.connected && p.online && fresh && statOk) online++;
@@ -1057,7 +1079,7 @@ export class MqttUpstreamClient implements UpstreamClient {
       const p = this.latest.get(id);
       const last = this.lastSeen.get(id) ?? null;
       const ageMs = last === null ? null : now - last;
-      const fresh = ageMs !== null && ageMs <= env.MQTT_ONLINE_TIMEOUT_MS;
+      const fresh = ageMs !== null && ageMs <= this.offlineTimeoutFor(id);
       const stat = this.statState.get(id);
       const statOk = !stat || (!OFFLINE_CODES.has(stat.code) && !OFFLINE_NAMES.has(stat.name));
       // 绑定关系用设备原始编号；点位键带 machineId 前缀，所以回退到 rawNumber 比对

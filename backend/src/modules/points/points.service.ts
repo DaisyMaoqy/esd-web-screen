@@ -52,11 +52,13 @@ export class PointsService {
   async detail(id: string): Promise<PointDetail> {
     const point = await this.getPoint(id);
     const eff = await this.effectiveLevels(id);
+    // 基准周期用当前实测推送节奏（无实测样本时回落 env 轮询间隔）
+    const pollMs = this.ctx.snapshotService?.pushIntervalMs ?? env.UPSTREAM_POLL_INTERVAL_MS;
     return {
       point,
       trend: this.ctx.trend.recent(id, 120),
-      stats: this.ctx.trend.stats(id, env.UPSTREAM_POLL_INTERVAL_MS),
-      trendSeconds: Math.round(120 * env.UPSTREAM_POLL_INTERVAL_MS / 1000),
+      stats: this.ctx.trend.stats(id, pollMs),
+      trendSeconds: Math.round(120 * pollMs / 1000),
       levels: eff.levels,
       levelsSource: eff.source,
       source: 'upstream-snapshot',

@@ -358,7 +358,7 @@ export interface TrendStats {
   min: number | null;
   avg: number | null;
   maxLevel: AlarmLevel;
-  /** 缓存窗口小时数（容量 × 轮询周期），用于前端标注统计口径 */
+  /** 缓存窗口小时数（优先按点位实际帧时间跨度推算，空缓冲回落容量 × 基准周期），用于前端标注统计口径 */
   windowHours: number;
   since: string | null;
 }

@@ -51,7 +51,7 @@ export interface UpstreamDiagnostics {
     /** 最慢那一路（多采集程序时界面显示区间） */
     maxIntervalMs: number | null;
     /** 按采集程序（machineId）聚合：每台一个采集速度 */
-    machines: Array<{ machineId: string; sensors: number; intervalMs: number | null }>;
+    machines: Array<{ machineId: string; sensors: number; intervalMs: number | null; offlineTimeoutMs: number | null }>;
   };
 }
 

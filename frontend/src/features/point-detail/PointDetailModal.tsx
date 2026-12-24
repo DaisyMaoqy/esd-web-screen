@@ -227,41 +227,43 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
             </div>
             {SHOW_HELP_TEXT && <div className="history-range-info">支持查询近三年数据；单次最多返回 5000 条，超出时仅显示最新部分，请缩小时间范围分段查询{hist?.source === 'mock' ? ' · 当前为模拟数据源' : ''}</div>}
             {histError && <div className="detail-error">{histError}</div>}
-            <div className="chart-panel hist-chart">
-              <div className="chart-title"><span>历史静电趋势</span><span>{hist ? `共 ${hist.total} 条` : '选择时间后加载'}</span></div>
-              <TrendChart points={rows} levels={detail?.levels ?? null} cursor={playIdx} />
-            </div>
-            <div className="hist-col">
-              <div className="table-scroll">
-                <table className="history-table">
-                  <thead><tr><th>序号</th><th>时间</th><th>静电值(V)</th><th>等级</th><th>温度</th><th>湿度</th></tr></thead>
-                  <tbody>
-                    {shown.map((r, i) => {
-                      const gi = (cur - 1) * pageSize + i;
-                      const active = playIdx === gi;
-                      return (
-                        <tr key={`${r.t}-${i}`} className={active ? 'row-active' : ''}
-                          ref={active ? el => el?.scrollIntoView({ block: 'nearest' }) : undefined}>
-                          <td>{gi + 1}</td>
-                          <td>{fmtDateTime(r.t)}</td>
-                          <td style={{ color: GAUGE_LEVEL_COLOR[r.level] }}>{r.v > 0 ? '+' : ''}{r.v.toFixed(1)}</td>
-                          <td>{LVN[r.level]}</td>
-                          <td>{r.temperature == null ? '--' : `${r.temperature.toFixed(1)}℃`}</td>
-                          <td>{r.humidity == null ? '--' : `${r.humidity.toFixed(1)}%`}</td>
-                        </tr>
-                      );
-                    })}
-                    {!shown.length && <tr><td colSpan={6} className="hist-empty">暂无历史采样数据</td></tr>}
-                  </tbody>
-                </table>
+            <div className="hist-split">
+              <div className="chart-panel hist-chart">
+                <div className="chart-title"><span>历史静电趋势</span><span>{hist ? `共 ${hist.total} 条` : '选择时间后加载'}</span></div>
+                <TrendChart points={rows} levels={detail?.levels ?? null} cursor={playIdx} />
               </div>
-              <div className="history-pager">
-                <button className="pager-btn" disabled={cur <= 1} onClick={() => setPage(cur - 1)}>上一页</button>
-                <span className="pager-info">共 {rows.length} 条 · 第 {cur}/{pages} 页</span>
-                <button className="pager-btn" disabled={cur >= pages} onClick={() => setPage(cur + 1)}>下一页</button>
-                <select className="pager-size" value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }}>
-                  <option value={20}>20条/页</option><option value={50}>50条/页</option><option value={100}>100条/页</option>
-                </select>
+              <div className="hist-col">
+                <div className="table-scroll">
+                  <table className="history-table">
+                    <thead><tr><th>序号</th><th>时间</th><th>静电值(V)</th><th>等级</th><th>温度</th><th>湿度</th></tr></thead>
+                    <tbody>
+                      {shown.map((r, i) => {
+                        const gi = (cur - 1) * pageSize + i;
+                        const active = playIdx === gi;
+                        return (
+                          <tr key={`${r.t}-${i}`} className={active ? 'row-active' : ''}
+                            ref={active ? el => el?.scrollIntoView({ block: 'nearest' }) : undefined}>
+                            <td>{gi + 1}</td>
+                            <td>{fmtDateTime(r.t)}</td>
+                            <td style={{ color: GAUGE_LEVEL_COLOR[r.level] }}>{r.v > 0 ? '+' : ''}{r.v.toFixed(1)}</td>
+                            <td>{LVN[r.level]}</td>
+                            <td>{r.temperature == null ? '--' : `${r.temperature.toFixed(1)}℃`}</td>
+                            <td>{r.humidity == null ? '--' : `${r.humidity.toFixed(1)}%`}</td>
+                          </tr>
+                        );
+                      })}
+                      {!shown.length && <tr><td colSpan={6} className="hist-empty">暂无历史采样数据</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="history-pager">
+                  <button className="pager-btn" disabled={cur <= 1} onClick={() => setPage(cur - 1)}>上一页</button>
+                  <span className="pager-info">共 {rows.length} 条 · 第 {cur}/{pages} 页</span>
+                  <button className="pager-btn" disabled={cur >= pages} onClick={() => setPage(cur + 1)}>下一页</button>
+                  <select className="pager-size" value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }}>
+                    <option value={20}>20条/页</option><option value={50}>50条/页</option><option value={100}>100条/页</option>
+                  </select>
+                </div>
               </div>
             </div>
           </>}
