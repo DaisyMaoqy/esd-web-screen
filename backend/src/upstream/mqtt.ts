@@ -615,6 +615,8 @@ export class MqttUpstreamClient implements UpstreamClient {
         ts: now,
       });
     }
+    // DO/风机状态变化也要唤醒一轮快照刷新，不必等下一帧 SensorData
+    this.emitData();
   }
 
   private ingestBindings(m: AnyObj): void {
