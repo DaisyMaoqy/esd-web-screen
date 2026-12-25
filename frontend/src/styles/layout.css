@@ -1,18 +1,18 @@
 /* 主区 */
 .main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(180px,15%) 1fr;gap:10px}
 /* 左列：实时概况 + 静电报警统计（对齐桌面项目 col-left.html / 30-kpi.css 版式） */
-.side{display:flex;flex-direction:column;gap:8px;min-height:0}
-.side .panel{flex:1;min-height:0;display:flex;flex-direction:column}
+.side{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+.side .panel{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
 .side .p-head{flex:none}
 .side-body{flex:1;min-height:0;height:auto;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:8px 10px}
 .side-body::-webkit-scrollbar{width:5px}
 .side-body::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--line-bright),var(--scroll-end));border-radius:var(--r-sm)}
-.kpi-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.kpi-card{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 6px;border:1px solid rgba(var(--line-rgb),.16);border-radius:7px;background:radial-gradient(circle at 50% 25%,rgba(20,80,140,.24),rgba(6,22,44,.2))}
+.kpi-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;min-width:0}
+.kpi-card{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 6px;min-width:0;overflow:hidden;border:1px solid rgba(var(--line-rgb),.16);border-radius:7px;background:radial-gradient(circle at 50% 25%,rgba(20,80,140,.24),rgba(6,22,44,.2))}
 .kpi-ico{width:clamp(26px,2.3vw,40px);height:clamp(26px,2.3vw,40px);border-radius:50%;display:grid;place-items:center;border:1px solid currentColor;background:radial-gradient(circle,rgba(30,90,150,.3),rgba(6,26,50,.25));box-shadow:0 0 12px rgba(var(--line-legacy),.12)}
 .kpi-ico svg{width:56%;height:56%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .kpi-num{font-family:Consolas,monospace;font-size:var(--fs-num);line-height:var(--lh-tight);color:var(--text-strong);text-shadow:0 0 10px rgba(90,200,255,.4);font-variant-numeric:tabular-nums}
-.kpi-lbl{font-size:clamp(9px,.7vw,12px);color:var(--muted);letter-spacing:.5px;white-space:nowrap}
+.kpi-lbl{font-size:clamp(9px,.7vw,12px);color:var(--muted);letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .c-blue{color:var(--lv-0)}.c-gray{color:var(--off)}.c-green{color:var(--ok)}
 .c-yellow{color:var(--lv-1)}.c-orange{color:var(--lv-2)}.c-red{color:var(--lv-3)}
 .kpi-card.c-blue{border-color:rgba(var(--lv-0-rgb),.3)}.kpi-card.c-gray{border-color:rgba(var(--off-rgb),.25)}
@@ -20,11 +20,31 @@
 .kpi-card.c-orange{border-color:rgba(var(--lv-2-rgb),.32)}.kpi-card.c-red{border-color:rgba(var(--lv-3-rgb),.32)}
 .gls-footer{display:flex;flex-direction:column;gap:5px;font-size:var(--fs-micro);color:var(--muted)}
 .gls-lbl,.gls-val{white-space:nowrap;font-size:var(--fs-micro)}
+.gls-lbl{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.gls-val{flex:none}
 .gls-val{font-family:Consolas,monospace;color:var(--text-accent)}
 .gls-cadence{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:6px;border-top:1px solid rgba(120,190,255,.16);font-size:var(--fs-micro);color:var(--muted)}
 .gls-cadence .gls-val{font-family:Consolas,monospace;color:var(--text-accent);font-variant-numeric:tabular-nums}
 .side-foot{font-size:var(--fs-micro);color:var(--muted);text-align:center;line-height:var(--lh-loose);letter-spacing:.3px;margin-top:auto}
 .side-foot b{color:var(--cyan);font-weight:400}
+
+/* 窄视口（笔记本/小窗）：左列概况、报警统计两组面板自适应收缩——标题不换行、KPI 图标/数值/标签随宽度下调，卡片右缘不再被裁 */
+@media (max-width:1280px){
+  .main{grid-template-columns:minmax(156px,20%) 1fr}
+  .side .p-head{gap:6px;padding:0 10px}
+  .side .p-head h2{font-size:12px;letter-spacing:0}
+  .kpi-grid{gap:5px}
+  .kpi-card{padding:6px 1px 5px;gap:2px}
+  .kpi-ico{width:clamp(22px,2.6vw,30px);height:clamp(22px,2.6vw,30px)}
+  .kpi-num{font-size:clamp(13px,1.2vw,16px)}
+  .kpi-lbl{font-size:9px;letter-spacing:0}
+}
+@media (max-width:800px){
+  .main{grid-template-columns:minmax(140px,24%) 1fr}
+  .kpi-ico{width:22px;height:22px}
+  .kpi-num{font-size:13px}
+  .kpi-lbl{font-size:8px}
+}
 
 /* 未登录锁屏占位：卡片区不显示任何点位，只给一句「系统未启用」 */
 .lock-hint{grid-column:1/-1;display:flex;align-items:center;justify-content:center;min-height:180px;color:var(--text-dim);font-size:var(--fs-md);letter-spacing:1px}
