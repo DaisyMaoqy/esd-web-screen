@@ -175,7 +175,7 @@ export class MqttUpstreamClient implements UpstreamClient {
   /** 模拟 IO 最新状态：key = `${ip}:${port}` */
   private ioStates = new Map<string, IoState>();
   /** DO 绑定关系：key = `${ip}:${port}`，channel(1~4) → 绑定详情（含传感器编号/名称/阈值） */
-  private bindings = new Map<string, Map<number, LiveIoBinding>>();
+  private bindings = new Map<string, LiveIoBinding[]>();
   /** 继电器连接/接线参数：key = `${ip}:${port}`，来自 analogIoBindingsRet 设备对象 */
   private ioMeta = new Map<string, IoDeviceMeta>();
 
@@ -623,7 +623,7 @@ export class MqttUpstreamClient implements UpstreamClient {
       logger.warn('mqtt_bindings_empty', { hint: '第三方未配置模拟 IO 设备，风机工况将回落为电压派生' });
       return;
     }
-    const next = new Map<string, Map<number, LiveIoBinding>>();
+    const next = new Map<string, LiveIoBinding[]>();
     const nextMeta = new Map<string, IoDeviceMeta>();
     for (const d of devices) {
       const ip = str(d.ip, '');
@@ -673,13 +673,13 @@ export class MqttUpstreamClient implements UpstreamClient {
         thresholdChannel: activeChannel,
       });
 
-      const map = new Map<number, LiveIoBinding>();
+      const list: LiveIoBinding[] = [];
       for (const b of rawBindings) {
         const isActiveChannel = activeChannel === b.channel;
         const threshold = b.threshold ?? (isActiveChannel ? deviceThreshold : null);
         const stopThreshold = b.stopThreshold ?? (isActiveChannel ? deviceStopThreshold : null);
         const thresholdMode = b.thresholdMode ?? (isActiveChannel ? deviceThresholdMode : null);
-        map.set(b.channel, {
+        list.push({
           channel: b.channel,
           sensorNumber: b.sensorNumber,
           sensorName: b.sensorName,
@@ -691,13 +691,13 @@ export class MqttUpstreamClient implements UpstreamClient {
           stopThresholdV: stopThreshold,
         });
       }
-      next.set(key, map);
+      next.set(key, list);
     }
     this.bindings = next;
     this.ioMeta = nextMeta;
     logger.info('mqtt_bindings_ready', {
       devices: next.size,
-      channels: [...next.values()].reduce((n, m) => n + m.size, 0),
+      channels: [...next.values()].reduce((n, list) => n + list.length, 0),
     });
   }
 
@@ -736,9 +736,9 @@ export class MqttUpstreamClient implements UpstreamClient {
     // 绑定关系里的 sensorNumber 是设备原始编号，点位键带 machineId 前缀，这里要回退到原始编号比对
     const raw = this.meta.get(pointId)?.rawNumber ?? pointId;
     let target: { key: string; channel: number } | null = null;
-    for (const [key, map] of this.bindings) {
-      for (const [channel, b] of map) if (b.sensorNumber === raw) { target = { key, channel }; break; }
-      if (target) break;
+    for (const [key, list] of this.bindings) {
+      const hit = list.find((b) => b.sensorNumber === raw);
+      if (hit) { target = { key, channel: hit.channel }; break; }
     }
     if (!target) return undefined;
     const io = this.ioStates.get(target.key);
@@ -1042,7 +1042,7 @@ export class MqttUpstreamClient implements UpstreamClient {
       lastMessageAgoMs: this.lastMessageAt ? now - this.lastMessageAt : null,
       sensors: { total: this.latest.size, online, offline: this.latest.size - online },
       ioDevices,
-      bindingChannels: [...this.bindings.values()].reduce((n, m) => n + m.size, 0),
+      bindingChannels: [...this.bindings.values()].reduce((n, list) => n + list.length, 0),
       // 设备实际采集速度（由 SensorData 到达节奏实测，不是本地轮询间隔）
       sample: this.sampleStats(),
     };
@@ -1058,8 +1058,8 @@ export class MqttUpstreamClient implements UpstreamClient {
 
     // sensorNumber → 绑定详情（DO 通道 + 设备侧维护的启停阈值，都要带给前端展示）
     const bindingBySensor = new Map<string, { key: string; channel: number; start: number | null; stop: number | null; mode: string | null }>();
-    for (const [key, map] of this.bindings) {
-      for (const b of map.values()) {
+    for (const [key, list] of this.bindings) {
+      for (const b of list) {
         bindingBySensor.set(b.sensorNumber, {
           key, channel: b.channel,
           start: b.threshold ?? null,
@@ -1150,8 +1150,8 @@ export class MqttUpstreamClient implements UpstreamClient {
       const ip = io?.ip ?? key.slice(0, sep);
       const port = io?.port ?? (Number(key.slice(sep + 1)) || 0);
       const ageMs = io ? now - io.ts : null;
-      const map = this.bindings.get(key);
-      const list = map ? [...map.values()].sort((a, b) => a.channel - b.channel) : [];
+      const list = this.bindings.get(key) ?? [];
+      const liveBindings = [...list].sort((a, b) => a.channel - b.channel);
       ioDevices.push({
         ip,
         port,
@@ -1159,7 +1159,7 @@ export class MqttUpstreamClient implements UpstreamClient {
         ageMs,
         stale: ageMs === null || ageMs > env.MQTT_IO_STALE_MS,
         do: io ? io.do : [false, false, false, false],
-        bindings: list,
+        bindings: liveBindings,
         ...(meta ?? {}),
       });
     }
