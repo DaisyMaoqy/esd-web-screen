@@ -146,6 +146,8 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
   };
 
   const point = snapshot?.points.find(p => p.id === selectedId);
+  // 下拉选项保留全部接入点位：在线置顶、离线置后（稳定排序，组内保持原序），并在选项里标出在线/离线
+  const sortedPoints = [...(snapshot?.points ?? [])].sort((a, b) => Number(b.online) - Number(a.online));
   const topology = snapshot?.topology;
   /**
    * 点位来源决定继电器模块形态：
@@ -215,9 +217,9 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
             <div className="cfg-point-pick">
               <label>选择点位
                 <select value={selectedId} onChange={e => pickPoint(e.target.value)}>
-                  {(snapshot?.points ?? []).map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.area} · {p.name || p.code} · {p.simulated ? '链路配置' : '实时采集'}
+                  {sortedPoints.map(p => (
+                    <option key={p.id} value={p.id} className={p.online ? 'opt-on' : 'opt-off'}>
+                      {p.area} · {p.name || p.code} · {p.simulated ? '链路配置' : '实时采集'} · {p.online ? '在线' : '离线'}
                     </option>
                   ))}
                 </select>

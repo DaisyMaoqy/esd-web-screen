@@ -39,6 +39,9 @@
 .cfg-point-pick{display:flex;align-items:center;gap:18px;margin-bottom:12px;flex-wrap:wrap}
 .cfg-point-pick select{width:280px;max-width:100%}
 .cfg-point-meta{color:var(--muted);font-size:var(--fs-xs);flex:1 1 240px;min-width:180px;line-height:1.5}
+/* 下拉选项：在线保持亮色，离线置灰（离线项仍可选，便于回去改链路登记点位的继电器配置） */
+.cfg-point-pick select option.opt-on{color:var(--text-strong)}
+.cfg-point-pick select option.opt-off{color:var(--off)}
 .cfg-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1;min-height:0;overflow-y:auto}
 /* 窄窗（笔记本半屏 / 浏览器侧栏）时两栏挤成一条，改为上下排布 */
 @media (max-width:1100px){.cfg-grid{grid-template-columns:1fr}}
