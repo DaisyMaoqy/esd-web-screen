@@ -2,10 +2,11 @@
  * 告警滞回 + 连续帧确认自检（不需要 Broker，直接驱动 SnapshotService.refresh）
  *
  * 覆盖：
- *   1. 单帧尖峰（只有 1 帧越限）不得产生告警事件、等级不得跳到 1
- *   2. 连续 3 帧越限才真正升档，且只产生 1 条告警事件
- *   3. 阈值附近来回抖动（越限后又掉回阈值下方 5% 以内）不得把等级打回 0、不得关闭事件
- *   4. 明确跌破「下边界 ×(1-5%)」并连续 3 帧后，等级关闭、事件收尾
+ *   1. 单帧弱毛刺（越限但幅度未达强尖峰、窗口内仅 1 帧）不得报警、等级不跳 1
+ *   2. 弱越线滑窗多数确认（最近 3 帧 ≥2 帧越限）升档，只产生 1 条事件
+ *   3. 强尖峰（|V| ≥ 阈值 ×1.25）单帧即上报，不等滑窗
+ *   4. 阈值下方 5% 以内抖动不得把等级打回 0、不得关闭事件
+ *   5. 明确跌破「下边界 ×(1-5%)」并连续 3 帧后，等级关闭、事件收尾
  *
  * 运行：cd backend && npx tsx tests/alarm-hysteresis.mts
  */
@@ -90,14 +91,14 @@ const activeAlarms = async (): Promise<{ open: number; closed: number }> => {
   };
 };
 
-/* 1. 单帧尖峰：只有一帧越限 → 不得报警 */
-const lvSpike = await frames(350, 1);
-check(`单帧尖峰后等级仍为 0（实际 ${lvSpike}）`, lvSpike === 0);
-check(`单帧尖峰不产生告警事件（active=${(await activeAlarms()).open}）`, (await activeAlarms()).open === 0);
+/* 1. 单帧弱毛刺：230V 越限但未达强尖峰（<250=200×1.25），窗口内仅 1 帧 → 不得报警 */
+const lvGlitch = await frames(230, 1);
+check(`单帧弱毛刺后等级仍为 0（实际 ${lvGlitch}）`, lvGlitch === 0);
+check(`单帧弱毛刺不产生告警事件（active=${(await activeAlarms()).open}）`, (await activeAlarms()).open === 0);
 
-/* 2. 连续 3 帧越限 → 升档并生成 1 条事件 */
-const lvOpen = await frames(350, 3);
-check(`连续 3 帧越限升到 1 级（实际 ${lvOpen}）`, lvOpen === 1);
+/* 2. 弱越线滑窗多数确认：230V 连续越限，第 2 帧即满足 2-of-3 → 升档，只产生 1 条事件 */
+const lvOpen = await frames(230, 3);
+check(`弱越线滑窗确认升到 1 级（实际 ${lvOpen}）`, lvOpen === 1);
 const afterOpen = await activeAlarms();
 check(`告警事件恰好 1 条未闭环（实际 ${afterOpen.open}）`, afterOpen.open === 1);
 
@@ -115,6 +116,18 @@ check(`事件已闭环（closed=${afterClear.closed}）`, afterClear.closed === 
 /* 5. 平稳值不应产生任何新事件 */
 await frames(120, 10);
 check(`平稳运行不产生新事件（open=${(await activeAlarms()).open}）`, (await activeAlarms()).open === 0);
+
+/* 6. 强尖峰：350V ≥250=200×1.25，单帧即上报，不等滑窗 */
+const lvStrong = await frames(350, 1);
+check(`强尖峰单帧升到 1 级（实际 ${lvStrong}）`, lvStrong === 1);
+const afterStrong = await activeAlarms();
+check(`强尖峰新开 1 条事件（open=${afterStrong.open}）`, afterStrong.open === 1);
+
+/* 7. 强尖峰过后回落，连续 3 帧跌破回差带 → 回 0 级、事件闭环 */
+const lvBack = await frames(120, 3);
+check(`尖峰回落 3 帧后回到 0 级（实际 ${lvBack}）`, lvBack === 0);
+const afterBack = await activeAlarms();
+check(`事件再次闭环（closed=${afterBack.closed}）`, afterBack.closed === 2);
 
 bus.stop();
 let failed = 0;

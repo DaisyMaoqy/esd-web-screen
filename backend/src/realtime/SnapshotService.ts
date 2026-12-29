@@ -41,13 +41,18 @@ export class SnapshotService {
   private ticking = false;
   /** 采集节奏 → 推送周期（按实测采集间隔自适应，档位带滞回） */
   private readonly cadence = new CadenceController();
-  /** 每个点位的等级状态机（滞回 + 连续帧计数），防止单帧尖峰刷告警 */
-  private readonly levelState = new Map<string, { level: AlarmLevel; cand: AlarmLevel; frames: number }>();
+  /** 每个点位的等级状态机（滑窗多数确认 + 强尖峰单帧 override + 降档滞回），防止单帧毛刺刷告警 */
+  private readonly levelState = new Map<string, { level: AlarmLevel; history: AlarmLevel[]; cand: AlarmLevel; frames: number }>();
 
   /** 告警回差带：降档要跌破下边界 ×(1-5%) 才算，抵消传感器读数的正常波动 */
   private static readonly HYST = 0.05;
-  /** 换档需要连续成立的帧数：500ms 档约 1.5s，既能滤毛刺又不至于迟钝 */
+  /** 降档需要连续成立的帧数（升档走滑窗多数确认，不受此限） */
   private static readonly MIN_FRAMES = 3;
+  /** 升档确认滑窗长度（帧）与窗口内越线最少帧数：最近 WINDOW 帧里 ≥ WINDOW_MIN 帧越线即认 */
+  private static readonly WINDOW = 3;
+  private static readonly WINDOW_MIN = 2;
+  /** 强尖峰系数：当前帧 |V| ≥ 所在档阈值 × 此系数时视为强尖峰，单帧即上报，不再等滑窗 */
+  private static readonly SPIKE_FACTOR = 1.25;
 
   /**
    * 模拟模式（演示）剧本：一个 64 秒循环，秒数 → 静电压(V)。
@@ -73,32 +78,63 @@ export class SnapshotService {
     private readonly trend: TrendBuffer,
   ) {}
 
+  /** 所在档对应的阈值（1 级→level1，依此类推） */
+  private static bandThreshold(grade: AlarmLevel, levels: LevelConfig): number {
+    return grade === 3 ? levels.level3 : grade === 2 ? levels.level2 : levels.level1;
+  }
+
+  /** 滑窗内达到某档的帧数 ≥ WINDOW_MIN 时，返回该档（取最高）；否则 0 级 */
+  private windowLevel(history: AlarmLevel[]): AlarmLevel {
+    for (let k = 3 as AlarmLevel; k >= 1; k--) {
+      if (history.filter(g => g >= k).length >= SnapshotService.WINDOW_MIN) return k;
+    }
+    return 0;
+  }
+
   /**
-   * 带滞回与最短持续的判级（告警滞回）：
-   * - 升档：按严格阈值立即成为候选（不延迟发现告警）；
-   * - 降档：阈值整体下压 5%，只有确实跌破下边界才成为候选（不会被阈值附近的抖动反复拉进拉出）；
-   * - 候选必须连续 MIN_FRAMES 帧成立才真正切换，单帧毛刺不会产生告警事件、也不会让红卡闪一下。
+   * 判级防抖（告警滞回）：
+   * - 升档：强尖峰（|V| ≥ 所在档阈值 × SPIKE_FACTOR）单帧即上报；其余按最近 WINDOW 帧 ≥ WINDOW_MIN 帧越线的滑窗多数确认；
+   * - 降档：阈值整体下压 5% 回差，跌破后连续 MIN_FRAMES 帧才解除（避免阈值附近抖动反复进出告警）；
+   * - 单帧弱毛刺（窗口内仅 1 帧越线、幅度也不构成强尖峰）不会产生告警事件、红卡也不会闪一下。
    */
   private stableLevel(id: string, v: number, levels: LevelConfig): AlarmLevel {
     let st = this.levelState.get(id);
-    // 首次见到该点位：从 0 级起步，同样要走连续帧确认，避免重启瞬间的单帧尖峰直接弹告警
+    // 首次见到该点位：从 0 级起步，同样要走确认，避免重启瞬间的单帧尖峰直接弹告警
     if (!st) {
-      st = { level: 0, cand: 0, frames: 0 };
+      st = { level: 0, history: [], cand: 0, frames: 0 };
       this.levelState.set(id, st);
     }
     const prevLevel: AlarmLevel = st.level;
     const raw = gradeByVoltage(v, levels);
-    let cand: AlarmLevel;
+    st.history.push(raw);
+    if (st.history.length > SnapshotService.WINDOW) st.history.shift();
+
+    const absV = Math.abs(v);
+    const strong = raw > 0 && absV >= SnapshotService.SPIKE_FACTOR * SnapshotService.bandThreshold(raw, levels);
+    const windowLvl = this.windowLevel(st.history);
+
     if (raw >= prevLevel) {
-      cand = raw; // 升档/持平：严格阈值
-    } else {
-      const soft: LevelConfig = {
-        level1: levels.level1 * (1 - SnapshotService.HYST),
-        level2: levels.level2 * (1 - SnapshotService.HYST),
-        level3: levels.level3 * (1 - SnapshotService.HYST),
-      };
-      cand = Math.min(prevLevel, gradeByVoltage(v, soft)) as AlarmLevel;
+      // 升档/持平：强尖峰单帧即认；否则滑窗多数确认，且不超过当前帧实际达到的档
+      const cand = (strong ? raw : Math.min(raw, windowLvl)) as AlarmLevel;
+      if (cand > prevLevel) {
+        st.level = cand;
+        st.cand = cand;
+        st.frames = 0;
+        logger.info('point_level_changed', { pointId: id, from: prevLevel, to: cand, valueV: Number(v.toFixed(2)) });
+      } else {
+        st.cand = cand;
+        st.frames = 0;
+      }
+      return st.level;
     }
+
+    // 降档：保留 5% 回差，连续帧确认
+    const soft: LevelConfig = {
+      level1: levels.level1 * (1 - SnapshotService.HYST),
+      level2: levels.level2 * (1 - SnapshotService.HYST),
+      level3: levels.level3 * (1 - SnapshotService.HYST),
+    };
+    const cand = Math.min(prevLevel, gradeByVoltage(v, soft)) as AlarmLevel;
     if (cand === st.level) {
       st.cand = cand;
       st.frames = 0;
