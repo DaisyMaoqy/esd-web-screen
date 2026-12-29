@@ -233,7 +233,8 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
             <div className="hist-split">
               <div className="chart-panel hist-chart">
                 <div className="chart-title"><span>历史静电趋势</span><span>{hist ? `共 ${hist.total} 条` : '选择时间后加载'}</span></div>
-                <TrendChart points={rows} levels={detail?.levels ?? null} cursor={playIdx} />
+                <TrendChart points={rows} levels={detail?.levels ?? null} cursor={playIdx}
+                  onSelect={idx => { if (idx != null) setPlayIdx(idx); }} />
               </div>
               <div className="hist-col">
                 <div className="table-scroll">

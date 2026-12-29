@@ -10,7 +10,7 @@ import type { LevelConfig } from '../../types/domain.js';
  *    · 点数远多于像素列时按列抽稀并保留每列的极值，尖峰不会被抹平。
  */
 interface Pt { t: string; v: number }
-interface Props { points: Pt[]; levels?: LevelConfig | null; cursor?: number | null }
+interface Props { points: Pt[]; levels?: LevelConfig | null; cursor?: number | null; onSelect?: (index: number | null) => void }
 
 const LV_COLOR = ['#00d9ff', '#ffd23f', '#ff9f40', '#ff6273'];
 /** 取“好看”的刻度步长，避免出现 137/274 这种数值 */
@@ -47,7 +47,7 @@ function useSize<T extends HTMLElement>() {
   return { ref, w: size.w, h: size.h };
 }
 
-export function TrendChart({ points, levels, cursor = null }: Props) {
+export function TrendChart({ points, levels, cursor = null, onSelect }: Props) {
   const gid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const { ref, w, h } = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -141,12 +141,18 @@ export function TrendChart({ points, levels, cursor = null }: Props) {
   const flipTip = activeX > W * 0.68;
 
   return (
-    <div className="trend-chart" ref={ref} onMouseLeave={() => setHover(null)}
+    <div className="trend-chart" ref={ref} onMouseLeave={() => { setHover(null); onSelect?.(null); }}
       onMouseMove={e => {
         if (!n) return;
         const box = e.currentTarget.getBoundingClientRect();
         const px = e.clientX - box.left;
         setHover(clamp(Math.round(((px - L) / plotW) * (n - 1)), 0, n - 1));
+      }}
+      onClick={e => {
+        if (!n) return;
+        const box = e.currentTarget.getBoundingClientRect();
+        const px = e.clientX - box.left;
+        onSelect?.(clamp(Math.round(((px - L) / plotW) * (n - 1)), 0, n - 1));
       }}>
       {w > 0 && h > 0 && (
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="tc-svg">
