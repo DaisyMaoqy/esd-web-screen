@@ -542,10 +542,11 @@ export class MqttUpstreamClient implements UpstreamClient {
     this.latest.set(id, point);
     this.lastSeen.set(id, now);
 
-    // 实时点位表：同一传感器每帧都覆盖为最新一条（只显示一行），delete+set 让它排到 Map 末尾（最新）
-    this.readings.delete(id);
+    // 实时点位表：同一传感器每帧覆盖为最新一行；行顺序固定为首次出现顺序，
+    // 新点位才追加到末尾——不再 delete+set 甩到末尾，避免表格行随最新报文上下挪动。
+    const prevReading = this.readings.get(id);
     this.readings.set(id, {
-      id: `${id}-${now}-${++this.seq}`,
+      id: prevReading?.id ?? `${id}-${now}-${++this.seq}`,
       pointId: id,
       area: point.area,
       point: name,
@@ -875,8 +876,8 @@ export class MqttUpstreamClient implements UpstreamClient {
     });
     return {
       points,
-      // 每个点位一条最新读数；Map 末尾最新，倒序后最新的在最前
-      readings: [...this.readings.values()].reverse()
+      // 每个点位一条最新读数；按首次出现的稳定顺序返回，不随最新报文重排
+      readings: [...this.readings.values()]
         .filter(r => !(r.pointId && hidden.has(r.pointId))).slice(0, 12),
       offlineEvents: this.offlineEvents.slice(0, 12),
       overview: {

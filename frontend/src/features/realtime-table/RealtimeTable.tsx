@@ -49,8 +49,10 @@ export function RealtimeTable({ snapshot, locked = false, onOpenDetail }: Props)
       const lv = r.level ?? valueLevel(r.valueV, cfg);
       const pid = onOpenDetail ? resolvePointId(r.pointId, r.point) : null;
       const open = pid ? () => onOpenDetail?.(pid) : undefined;
+      // 行 key 用稳定 pointId（缺省回退 r.id）：点位行固定不重建，每帧只更新数值/温湿度/状态，不上下挪动
+      const rowKey = `${clone ? 'c-' : ''}${pid ?? r.id}`;
       return (
-        <tr key={`${clone ? 'c-' : ''}${r.id}`} className={pid ? 'row-link' : undefined}
+        <tr key={rowKey} className={pid ? 'row-link' : undefined}
           title={pid ? `点击查看 ${r.area} · ${r.point} 点位详情` : undefined}
           role={pid && !clone ? 'button' : undefined}
           tabIndex={pid && !clone ? 0 : undefined}
