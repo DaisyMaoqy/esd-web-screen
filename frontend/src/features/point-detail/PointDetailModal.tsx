@@ -75,10 +75,16 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
     }
     return '';
   })();
+  // 仅在切换点位（pointId）时初始化：复位 Tab / 历史 / 分页，不随实时快照刷新重启
   useEffect(() => {
     if (!pointId) return;
     setTab('realtime'); setDetail(null); setHist(null); setError(null); setHistError(null); setPage(1);
     setPlaying(false); setPlayIdx(null); playCursor.current = -1;
+  }, [pointId]);
+
+  // 实时详情轮询：只更新 detail，不触碰当前 Tab/历史；间隔快照节奏取一次，避免依赖抖动导致 effect 重启
+  useEffect(() => {
+    if (!pointId) return;
     let alive = true;
     const load = () => api.getPointDetail(pointId)
       .then(d => { if (alive) { setDetail(d); setError(null); } })
