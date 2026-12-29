@@ -77,3 +77,4 @@
 .pager-size{padding:3px 4px;background:rgba(4,20,42,.85);border:1px solid rgba(var(--line-rgb),.28);border-radius:var(--r-sm);color:var(--text-bright);font-size:var(--fs-xs);cursor:pointer;color-scheme:dark}
 .history-table tr.row-active td{background:rgba(34,211,238,.16);color:#eafaff}
 .history-table tr.row-active td:first-child{border-left:2px solid var(--cyan)}
+.row-star{color:#fbbf24;font-weight:600}

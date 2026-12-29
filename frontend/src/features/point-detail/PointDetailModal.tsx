@@ -60,7 +60,10 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
 
   const refreshSeconds = snapshot?.overview.refreshSeconds ?? 6;
   const point = snapshot?.points.find(p => p.id === pointId) ?? detail?.point ?? null;
-  const rows = hist?.rows ?? [];
+  const rawRows = hist?.rows ?? [];
+  // 参照 esd-screen-monitor：明细表/趋势图/播放统一按时间倒序（最新在前），
+  // 序号 1 = 最新一条 = 图最左点；播放从最新向旧推进。后端 rows 为时间正序，这里倒序派生。
+  const rows = [...rawRows].reverse();
   // pointId 是 `${machineId}:${设备编号}`；后端透传 machineId 时优先后端值，老接口按主键拆
   const idParts = (pointId ?? '').split(':');
   const machineId = point?.machineId ?? (idParts.length > 1 ? idParts[0] : '');
@@ -92,7 +95,7 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
     return () => window.removeEventListener('keydown', onKey);
   }, [pointId, onClose]);
 
-  // 历史回放自动播放：按采样节奏逐条推进，到末条自动暂停
+  // 历史回放自动播放：按采样节奏逐条推进（倒序：最新→旧），到末条自动暂停
   useEffect(() => {
     if (!playing) return;
     playTimer.current = window.setInterval(() => {
@@ -243,7 +246,7 @@ export function PointDetailModal({ pointId, snapshot, onClose, onNotify }: Props
                         return (
                           <tr key={`${r.t}-${i}`} className={active ? 'row-active' : ''}
                             ref={active ? el => el?.scrollIntoView({ block: 'nearest' }) : undefined}>
-                            <td>{gi + 1}</td>
+                            <td>{gi + 1}{active && <span className="row-star" aria-label="当前帧"> ★</span>}</td>
                             <td>{fmtDateTime(r.t)}</td>
                             <td style={{ color: GAUGE_LEVEL_COLOR[r.level] }}>{r.v > 0 ? '+' : ''}{r.v.toFixed(1)}</td>
                             <td>{LVN[r.level]}</td>
