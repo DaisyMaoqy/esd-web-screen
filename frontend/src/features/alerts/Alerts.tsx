@@ -26,6 +26,8 @@ interface AlarmItem {
   id: string;
   level: AlarmLevel;
   text: string;
+  /** 点位名 + 设备号（同名点位可区分），与卡片头部「设备」列口径一致 */
+  tag: string;
   at: number;
 }
 
@@ -54,12 +56,17 @@ export function Alerts({ snapshot, notice, conn, locked = false, onDismiss, onLo
    */
   const alarms = useMemo<AlarmItem[]>(() => (snapshot?.points ?? [])
     .filter(p => p.online && p.level > 0)
-    .map(p => ({
-      id: p.id,
-      level: p.level,
-      at: Date.parse(p.updatedAt) || 0,
-      text: `${p.area || '其他'} · ${p.name || p.code} 触发 ${p.level} 级预警 · ${cardVoltageText(p.fieldV)}V`,
-    }))
+    .map(p => {
+      // 点位名在多点位同名时无法区分，补上设备号 code，与卡片头部「设备」列口径一致，便于定位核对
+      const tag = p.code && p.code !== p.name ? `${p.name || p.code}（${p.code}）` : (p.name || p.code);
+      return {
+        id: p.id,
+        level: p.level,
+        at: Date.parse(p.updatedAt) || 0,
+        tag,
+        text: `${p.area || '其他'} · ${tag} 触发 ${p.level} 级预警 · ${cardVoltageText(p.fieldV)}V`,
+      };
+    })
     .sort((a, b) => b.level - a.level || b.at - a.at)
     .slice(0, MAX_ITEMS), [snapshot]);
 
@@ -115,6 +122,7 @@ export function Alerts({ snapshot, notice, conn, locked = false, onDismiss, onLo
       className={`alarm-bar ab-${lv}${clickable ? ' clickable' : ''}`}
       role="status"
       aria-live="polite"
+      data-alarm-id={current ? current.id : undefined}
       onClick={clickable && current ? () => onLocate(current.id) : undefined}
       onMouseEnter={() => { hoverRef.current = true; }}
       onMouseLeave={() => { hoverRef.current = false; }}
