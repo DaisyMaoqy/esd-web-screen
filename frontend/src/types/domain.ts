@@ -1,5 +1,5 @@
 /** 与后端 backend/src/shared/types.ts 保持同一套字段语义 */
-export type FanStatus = 'run' | 'stop' | 'fault';
+export type FanStatus = 'run' | 'stop' | 'fault' | 'unconfigured';
 export type AlarmLevel = 0 | 1 | 2 | 3;
 
 export interface PointSnapshot {
@@ -10,7 +10,7 @@ export interface PointSnapshot {
   fieldV: number; level: AlarmLevel; levelLabel: string;
   /** 该点位当前生效的三级报警阈值（上位机上报 > 链路独立阈值 > 全局阈值） */
   levels?: LevelConfig; levelsSource?: LevelsSource;
-  fanStatus: FanStatus; fanLabel: string; online: boolean;
+  fanStatus: FanStatus; fanLabel: string; fanConfigured?: boolean; online: boolean;
   temperature: number | null; humidity: number | null; updatedAt: string;
 }
 export interface Reading {

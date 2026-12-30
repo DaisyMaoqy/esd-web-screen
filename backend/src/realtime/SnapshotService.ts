@@ -12,7 +12,7 @@ import type { AcqConfigDoc, AlarmLevel, FanStatus, LevelConfig, LevelsSource, Po
 
 const LEVEL_LABEL = ['无', '一级', '二级', '三级'];
 /** 风机三态：run=报警运行（变红转动）/ stop=正常待机（不转）/ fault=无值停机（置灰） */
-const FAN_LABEL = { run: '运行', stop: '待机', fault: '停机' } as const;
+const FAN_LABEL = { run: '运行', stop: '待机', fault: '停机', unconfigured: '未配置' } as const;
 
 /** 模拟模式（演示）生成出来的一条点位：不连设备，值按剧本动，只为看大屏效果 */
 interface DemoPoint {
@@ -255,6 +255,13 @@ export class SnapshotService {
       const demoById = new Map(demo.map(d => [d.id, d]));
       const topology = this.upstream.liveTopology?.() ?? null;
       const ts = new Date().toISOString();
+      // 绑定了风机（DO 继电器）的点位集合：来自网关回包的 DO 绑定关系；未在其中的点位风机显示「未配置」
+      const fanBoundIds = new Set<string>();
+      for (const link of topology?.links ?? []) {
+        for (const s of link.sensors ?? []) {
+          if (s.doChannel != null || s.ioDevice != null) fanBoundIds.add(s.id);
+        }
+      }
       const realIds = new Set(realPoints.map(p => p.id));
       const merged: Array<{ p: PointSnapshot; demo?: DemoPoint }> = realPoints.map(p => ({ p, demo: demoById.get(p.id) }));
       for (const d of demo) {
@@ -278,11 +285,14 @@ export class SnapshotService {
         const lv = levelsForPoint(p.id, d);
         // 滞回 + 连续帧确认：阈值附近来回抖不会反复刷告警（详见 stableLevel）
         const level = this.stableLevel(p.id, fieldV, lv.levels);
-        // 风机工况默认按静电压派生：无值/离线→停机置灰；报警→运行变红转动；正常→待机不转
+        // 风机工况：未绑定风机的点位一律「未配置」，不按电压派生；已绑定点位才按 DO 回传/电压派生
         const noValue = !online || fieldV == null || !Number.isFinite(fieldV);
+        const fanConfigured = fanBoundIds.has(p.id);
         const derived: FanStatus = noValue ? 'fault' : level > 0 ? 'run' : 'stop';
         // MQTT 模式：设备回传的真实 DO 状态是权威值，不能被电压派生覆盖（否则手动/自动控制的闭环显示不出来）
-        const fanStatus: FanStatus = raw.fanStatusAuthoritative && !sim ? p.fanStatus : derived;
+        const fanStatus: FanStatus = !fanConfigured
+          ? 'unconfigured'
+          : raw.fanStatusAuthoritative && !sim ? p.fanStatus : derived;
         return {
           ...p,
           fieldV,
@@ -293,6 +303,7 @@ export class SnapshotService {
           levels: lv.levels,
           levelsSource: lv.source,
           fanStatus,
+          fanConfigured,
           fanLabel: FAN_LABEL[fanStatus],
         };
       });

@@ -2,10 +2,10 @@ import type { AlarmLevel, FanStatus, LevelConfig } from '../types/domain.js';
 
 /** 风机三态样式类：run=报警运行 / stop=正常待机 / fault=无值停机（图标用内联 SVG，矢量无马赛克） */
 export const FAN_STATE_CLASS: Record<FanStatus, string> = {
-  run: 'fan-run', stop: 'fan-stop', fault: 'fan-fault',
+  run: 'fan-run', stop: 'fan-stop', fault: 'fan-fault', unconfigured: 'fan-none',
 };
 export const LEVEL_CLASS: Record<AlarmLevel, string> = { 0: 'lv-none', 1: 'lv-1', 2: 'lv-2', 3: 'lv-3' };
-export const FAN_VALUE_CLASS: Record<FanStatus, string> = { run: 'fv-run', stop: 'fv-stop', fault: 'fv-fault' };
+export const FAN_VALUE_CLASS: Record<FanStatus, string> = { run: 'fv-run', stop: 'fv-stop', fault: 'fv-fault', unconfigured: 'fv-none' };
 
 /**
  * 静电压显示口径（对齐 esd-screen-monitor 的 detail.js / ticker.js / wps3 卡片）：

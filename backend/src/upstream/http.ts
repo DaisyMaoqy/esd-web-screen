@@ -43,7 +43,7 @@ export function normalizePoints(v: unknown): PointSnapshot[] {
       area, name,
       fieldV: num(r.fieldV ?? r.voltage ?? r.value ?? r.field),
       level: 0 as AlarmLevel, levelLabel: '无',
-      fanStatus: (['run', 'stop', 'fault'].includes(fanStatus) ? fanStatus : 'stop') as FanStatus,
+      fanStatus: (['run', 'stop', 'fault', 'unconfigured'].includes(fanStatus) ? fanStatus : 'stop') as FanStatus,
       fanLabel: '',
       online: r.online === undefined ? true : Boolean(r.online),
       temperature: r.temperature === null || r.temperature === undefined ? null : num(r.temperature),

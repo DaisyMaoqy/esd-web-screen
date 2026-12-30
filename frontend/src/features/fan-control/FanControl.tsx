@@ -39,9 +39,9 @@ export function FanControl({ point, authed, onNeedLogin, onNotify }: Props) {
         ? <span className="fc-readonly">只读 · 管理员可控制</span>
         : <>
           <button className={`fc-btn ${point.fanStatus === 'run' ? 'active' : ''}`}
-            disabled={busy || point.fanStatus === 'fault'} onClick={() => ask('run')}>▶ 运行</button>
+            disabled={busy || point.fanStatus === 'fault' || point.fanStatus === 'unconfigured'} onClick={() => ask('run')}>▶ 运行</button>
           <button className={`fc-btn ${point.fanStatus === 'stop' ? 'active' : ''}`}
-            disabled={busy || point.fanStatus === 'fault'} onClick={() => ask('stop')}>■ 待机</button>
+            disabled={busy || point.fanStatus === 'fault' || point.fanStatus === 'unconfigured'} onClick={() => ask('stop')}>■ 待机</button>
         </>}
       {pending && (
         <div className="fc-confirm">

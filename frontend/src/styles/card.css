@@ -70,6 +70,9 @@
 /* 停机（无值/离线）：整体置灰去色，叶片静止 */
 .orbit.fan-fault{border-color:rgba(120,135,150,.55);background:radial-gradient(circle,rgba(90,105,120,.18) 0%,rgba(4,20,42,.2) 100%);box-shadow:inset 0 0 16px rgba(70,85,100,.25)}
 .orbit.fan-fault::before{animation:none;border-color:rgba(120,135,150,.3)}
+/* 未配置风机：虚线中性环、去色静止，不参与运行/待机/故障配色 */
+.orbit.fan-none{border:1px dashed rgba(120,150,180,.45);background:rgba(30,55,85,.12);box-shadow:none}
+.orbit.fan-none::before{animation:none;border-color:transparent}
 /* 风机矢量 SVG（对齐原型）：外圈环 + 三叶片 */
 .fan-svg{width:68%;height:68%;fill:none;stroke:rgba(220,245,255,.55);stroke-width:2;filter:drop-shadow(0 0 6px rgba(140,225,255,.8))}
 /* 叶片：旋转中心锁在 viewBox 圆心(32,32)，默认静止 */
@@ -82,6 +85,9 @@
 /* 停机：整图置灰、静止、弱化 */
 .orbit.fan-fault .fan-blades{animation:none}
 .orbit.fan-fault .fan-svg{filter:grayscale(1) opacity(.5)}
+/* 未配置：叶片去色静止、弱化 */
+.orbit.fan-none .fan-blades{animation:none;opacity:.35}
+.orbit.fan-none .fan-svg{filter:grayscale(1) opacity(.4)}
 .base{position:relative;width:clamp(112px,11vw,182px);height:clamp(22px,2.4vw,38px);margin-top:-4px}
 .base .plate{position:absolute;top:22%;left:6%;width:88%;height:56%;border-radius:50%;background:radial-gradient(ellipse at 50% 35%,#5ec8ff 0%,#1d7fd6 45%,#0a3d78 100%);box-shadow:0 6px 18px rgba(20,110,210,.35)}
 .base .ring1,.base .ring2{position:absolute;left:0;width:100%;height:100%;border-radius:50%;border:1px solid rgba(90,200,255,.7)}
@@ -106,6 +112,8 @@
 .bar-value.fv-stop{color:var(--text-label);font-weight:600}
 /* 停机（无值/离线）：置灰弱化 */
 .bar-value.fv-fault{color:var(--text-faint);font-weight:600;opacity:.8}
+/* 未配置风机：中性弱化，不抢告警色 */
+.bar-value.fv-none{color:var(--text-faint);font-weight:500;opacity:.75}
 
 /* 风机控制条 */
 .fan-ctrl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;position:relative}

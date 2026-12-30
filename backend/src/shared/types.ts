@@ -1,5 +1,5 @@
 /** 领域模型：前后端共用同一套字段语义（前端 src/types/domain.ts 与之对齐） */
-export type FanStatus = 'run' | 'stop' | 'fault';
+export type FanStatus = 'run' | 'stop' | 'fault' | 'unconfigured';
 export type AlarmLevel = 0 | 1 | 2 | 3;
 
 export interface PointSnapshot {
@@ -22,6 +22,8 @@ export interface PointSnapshot {
   levelsSource?: LevelsSource;
   fanStatus: FanStatus;
   fanLabel: string;
+  /** 该点位是否绑定了风机（DO 继电器/风机配置）；false 时风机工况显示「未配置」，不按电压派生 */
+  fanConfigured?: boolean;
   online: boolean;
   temperature: number | null;
   humidity: number | null;

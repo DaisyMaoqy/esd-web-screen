@@ -869,10 +869,13 @@ export class MqttUpstreamClient implements UpstreamClient {
       // 断链时整体降级：保留最后值但标记离线，避免界面闪空
       const online = this.connected && p.online && fresh;
       const hasValue = Number.isFinite(p.fieldV);
+      const doStatus = this.fanStatusFromDo(p.id);
+      const fanConfigured = doStatus != null;
       const derived: FanStatus = !online || !hasValue ? 'fault' : grade(p.fieldV, this.levelsOf(p.id)) > 0 ? 'run' : 'stop';
-      // 真实 DO 状态优先：手动/自动下发后设备回传的工况要能显示出来
-      const fanStatus = this.fanStatusFromDo(p.id) ?? derived;
-      return { ...p, online, fanStatus };
+      // 真实 DO 状态优先；未绑定风机（无 DO 状态）显示「未配置」，不按电压派生
+      const fanStatus = !fanConfigured ? 'unconfigured' : doStatus ?? derived;
+      const fanLabel = fanStatus === 'unconfigured' ? '未配置' : p.fanLabel || (fanStatus === 'run' ? '运行' : fanStatus === 'fault' ? '停机' : '待机');
+      return { ...p, online, fanStatus, fanConfigured, fanLabel };
     });
     return {
       points,

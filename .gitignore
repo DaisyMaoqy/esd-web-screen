@@ -20,6 +20,8 @@ docs/
 
 # ---- 运行期数据（本地 memory 驱动 JSON、冒烟测试备份） ----
 backend/data/
+backend/.tmp-*/
+backend/tests/.tmp-*/
 
 # ---- Docker 离线镜像包（体积大，本地交付物不入库；README 保留） ----
 dist-docker/*.tar

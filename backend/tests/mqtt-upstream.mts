@@ -182,6 +182,8 @@ eq('SN099 风机(IO设备未连接)', byId.get(K('SN000099'))?.fanStatus, 'fault
 eq('共用风机-01(DO1=1)', byId.get(K('SN000010'))?.fanStatus, 'run');
 eq('共用风机-02(DO1=1)', byId.get(K('SN000011'))?.fanStatus, 'run');
 eq('SN3 在线(已收到离线状态)', byId.get(K('SN000003'))?.online, false);
+eq('SN3 未绑定风机(显示未配置)', byId.get(K('SN000003'))?.fanStatus, 'unconfigured');
+eq('SN3 未配置标签', byId.get(K('SN000003'))?.fanLabel, '未配置');
 eq('离线事件条数', snap.offlineEvents.length, 1);
 eq('离线事件状态名', snap.offlineEvents[0]?.status, 'ComDisconnect');
 eq('实时表格每点位一条', snap.readings.length, 8);
