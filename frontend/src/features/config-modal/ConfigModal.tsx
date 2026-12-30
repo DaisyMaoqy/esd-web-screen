@@ -118,10 +118,14 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
     setSaving(true); setError(null);
     try {
       await api.saveConfig(globalCfg);
-      // 实时点位的风机参数是只读回填（设备侧维护）：保存时原样写回，别把回填值当用户改动
+      // 实时点位的风机参数是只读回填（设备侧维护）：保存时原样写回，别把回填值当用户改动；
+      // 本机尚无记录时，启用状态跟随上游 DO 绑定事实，不用本地默认 true 顶成「已启用」。
       const stored = fanConfigs.find(c => c.pointId === selectedId);
       const payload: FanConfigInput = isLivePoint
-        ? { ...(stored ?? DEFAULT_FAN), relay: stored?.relay ?? draft.relay }
+        ? {
+            ...(stored ?? { ...DEFAULT_FAN, enabled: liveFanBound }),
+            relay: stored?.relay ?? draft.relay,
+          }
         : draft;
       const saved = await api.saveFanConfig(selectedId, payload);
       setFanConfigs(list => [...list.filter(c => c.pointId !== saved.pointId), saved]);
@@ -162,6 +166,9 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
     ? topology?.ioDevices.find(io => `${io.ip}:${io.port}` === liveSensor.ioDevice)
     : undefined;
   const liveCh = liveSensor?.doChannel ?? null;
+  /** 真实采集点位：是否已在采集程序上配置继电器联动，只以上游 DO 绑定（DO 路号/IO 设备）为准 */
+  const liveFanBound = liveCh !== null || Boolean(liveSensor?.ioDevice);
+  const liveFanLabel = liveFanBound ? '已启用' : '未配置';
   const liveOn = Boolean(liveIo?.do[(liveCh ?? 1) - 1]);
   const liveBinding = liveCh ? liveIo?.bindings.find(b => b.channel === liveCh) : undefined;
   const isActiveDeviceChannel = liveCh !== null && liveIo?.thresholdChannel === liveCh;
@@ -236,7 +243,7 @@ export function ConfigModal({ open, onClose, snapshot, authed, onNeedLogin, onNo
                 <div className="cfg-group-title">{isLivePoint ? '运行状态（只读回填）' : '运行状态开关'}</div>
                 {isLivePoint ? (
                   <div className="cfg-ro">
-                    <div className="cfg-ro-row"><i>该点位风机</i><em className={draft.enabled ? 'on' : 'off'}>{draft.enabled ? '已启用' : '已停用'}</em></div>
+                    <div className="cfg-ro-row"><i>该点位风机</i><em className={liveFanBound ? 'on' : 'off'}>{liveFanLabel}</em></div>
                     {/* 当前只有「按阈值自动联动」这一种；远程手动控制要下发指令，尚未开放 */}
                     <div className="cfg-ro-row"><i>联动方式</i><em>按阈值自动联动（60s 节流）</em></div>
                     {/* 阈值以设备侧上报为准（与右侧「继电器实时状态」同源），不再用网页默认值冒充 */}
