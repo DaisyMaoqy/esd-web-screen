@@ -69,6 +69,10 @@ const OFFLINE_NAMES = new Set(['ComDisconnect', 'IpDisconnect', 'SensorTimeout',
 /** 在线状态：3 Connect / 5 ValidData / 6 ValidDataNoSave */
 const ONLINE_CODES = new Set([3, 5, 6]);
 
+/** 陈旧点位回收时长（ms）：超过该时长无报文、且不在配置清单里的编号，从内存清掉；
+ *  被别名归并隐藏的旧编号不等待该时长，直接回收。防止换设备/掉线后旧 serialNumber 长期残留内存。 */
+const POINT_PRUNE_MS = 30 * 60_000;
+
 // 时间解析/格式化统一走 shared/time（业务时区北京时间）：上位机 datetime 不带时区，
 // 且容器可能跑在 UTC，不能依赖进程本地时区，否则本地/部署显示会差 8 小时。
 
@@ -422,6 +426,31 @@ export class MqttUpstreamClient implements UpstreamClient {
     const stat = this.statState.get(id);
     const statOk = !stat || (!OFFLINE_CODES.has(stat.code) && !OFFLINE_NAMES.has(stat.name));
     return fresh && statOk && !this.machineSilent(id, now);
+  }
+
+  /** 回收陈旧/被归并的点位内存：配置清单内的点位即使暂时离线也保留展示，不误删 */
+  private pruneStalePoints(now: number): void {
+    const hidden = this.hiddenAliases();
+    for (const id of [...this.latest.keys()]) {
+      const stale = now - (this.lastSeen.get(id) ?? 0) > POINT_PRUNE_MS;
+      const keep = this.configuredSensors.has(id);
+      if (!hidden.has(id) && (!stale || keep)) continue;
+      this.purgePoint(id);
+    }
+  }
+
+  /** 清空某点位在各内存表中的残留（ readings/history/采样节奏/阈值/状态/元信息 ） */
+  private purgePoint(id: string): void {
+    this.latest.delete(id);
+    this.lastSeen.delete(id);
+    this.meta.delete(id);
+    this.statState.delete(id);
+    this.sampleDeltas.delete(id);
+    this.lastSampleAt.delete(id);
+    this.machineOf.delete(id);
+    this.pointLevels.delete(id);
+    this.history.delete(id);
+    this.readings.delete(id);
   }
 
   private countMessage(type: string): void {
@@ -899,6 +928,7 @@ export class MqttUpstreamClient implements UpstreamClient {
 
   async fetchSnapshot(): Promise<UpstreamSnapshot> {
     const now = Date.now();
+    this.pruneStalePoints(now);
     const hidden = this.hiddenAliases();
     const points: PointSnapshot[] = [...this.latest.values()].filter(p => !hidden.has(p.id)).map(p => {
       // 断链时整体降级：保留最后值但标记离线，避免界面闪空；整机停报则整组提前判离线
