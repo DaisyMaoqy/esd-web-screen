@@ -297,6 +297,8 @@ export class MqttUpstreamClient implements UpstreamClient {
   private readonly machineOf = new Map<string, string>();
   /** 每台采集程序（machineId）最后一帧 SensorData 到达时间，用于整机停报整组降级 */
   private readonly machineLastAt = new Map<string, number>();
+  /** 按采集程序缓存的离线超时（ms），避免每个点位重复聚合全量间隔中位数 */
+  private readonly machineTimeoutCache = new Map<string, number | null>();
   private readonly dataListeners = new Set<() => void>();
 
   /** 订阅「收到新传感器报文」：供 Poller 做合并推送（窗口由 CadenceController 决定） */
@@ -358,12 +360,9 @@ export class MqttUpstreamClient implements UpstreamClient {
       maxIntervalMs: values.length ? Math.max(...values) : null,
       machines: [...machines.entries()].map(([machineId, l]) => {
         const intervalMs = median(l);
-        return {
-          machineId,
-          sensors: l.length,
-          intervalMs,
-          offlineTimeoutMs: machineTimeout(intervalMs),
-        };
+        const offlineTimeoutMs = machineTimeout(intervalMs);
+        this.machineTimeoutCache.set(machineId, offlineTimeoutMs);
+        return { machineId, sensors: l.length, intervalMs, offlineTimeoutMs };
       }),
     };
   }
@@ -391,6 +390,8 @@ export class MqttUpstreamClient implements UpstreamClient {
   private offlineTimeoutFor(id: string): number {
     const machineId = this.machineOf.get(id);
     if (machineId) {
+      const cached = this.machineTimeoutCache.get(machineId);
+      if (cached !== undefined && cached !== null) return cached;
       const sample = this.sampleStats().machines.find(m => m.machineId === machineId);
       if (sample?.offlineTimeoutMs !== null && sample?.offlineTimeoutMs !== undefined) {
         return sample.offlineTimeoutMs;
