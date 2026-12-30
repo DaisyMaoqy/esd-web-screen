@@ -285,12 +285,13 @@ export class SnapshotService {
         const lv = levelsForPoint(p.id, d);
         // 滞回 + 连续帧确认：阈值附近来回抖不会反复刷告警（详见 stableLevel）
         const level = this.stableLevel(p.id, fieldV, lv.levels);
-        // 风机工况：未绑定风机的点位一律「未配置」，不按电压派生；已绑定点位才按 DO 回传/电压派生
+        // 风机工况：真实采集点位未绑定风机→「未配置」，不按电压派生；模拟演示点位纯展示，
+        // 沿用「告警→运行 / 正常→待机」的电压派生着色，便于看大屏效果。
         const noValue = !online || fieldV == null || !Number.isFinite(fieldV);
-        const fanConfigured = fanBoundIds.has(p.id);
+        const fanConfigured = sim || fanBoundIds.has(p.id);
         const derived: FanStatus = noValue ? 'fault' : level > 0 ? 'run' : 'stop';
         // MQTT 模式：设备回传的真实 DO 状态是权威值，不能被电压派生覆盖（否则手动/自动控制的闭环显示不出来）
-        const fanStatus: FanStatus = !fanConfigured
+        const fanStatus: FanStatus = (!fanConfigured && !sim)
           ? 'unconfigured'
           : raw.fanStatusAuthoritative && !sim ? p.fanStatus : derived;
         return {
