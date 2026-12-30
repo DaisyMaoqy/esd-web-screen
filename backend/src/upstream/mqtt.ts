@@ -411,6 +411,18 @@ export class MqttUpstreamClient implements UpstreamClient {
     return now - last > env.MQTT_MACHINE_SILENT_MS;
   }
 
+  /**
+   * 统一在线判定：MQTT 已连接、点位自带在线态、最近帧新鲜、状态非离线锁存、整机未停报。
+   * 快照 / 诊断 / 拓扑三处共用同一口径，避免后续新增离线来源时只改到其中一处导致口径漂移。
+   */
+  private isOnline(id: string, p: PointSnapshot | undefined, now: number): boolean {
+    if (!this.connected || !p || !p.online) return false;
+    const fresh = now - (this.lastSeen.get(id) ?? 0) <= this.offlineTimeoutFor(id);
+    const stat = this.statState.get(id);
+    const statOk = !stat || (!OFFLINE_CODES.has(stat.code) && !OFFLINE_NAMES.has(stat.name));
+    return fresh && statOk && !this.machineSilent(id, now);
+  }
+
   private countMessage(type: string): void {
     this.messageCounts.set(type, (this.messageCounts.get(type) ?? 0) + 1);
     this.lastMessageAt = Date.now();
@@ -888,10 +900,8 @@ export class MqttUpstreamClient implements UpstreamClient {
     const now = Date.now();
     const hidden = this.hiddenAliases();
     const points: PointSnapshot[] = [...this.latest.values()].filter(p => !hidden.has(p.id)).map(p => {
-      const seen = this.lastSeen.get(p.id) ?? 0;
-      const fresh = now - seen <= this.offlineTimeoutFor(p.id);
       // 断链时整体降级：保留最后值但标记离线，避免界面闪空；整机停报则整组提前判离线
-      const online = this.connected && p.online && fresh && !this.machineSilent(p.id, now);
+      const online = this.isOnline(p.id, p, now);
       const hasValue = Number.isFinite(p.fieldV);
       const doStatus = this.fanStatusFromDo(p.id);
       const fanConfigured = doStatus != null;
@@ -1054,10 +1064,7 @@ export class MqttUpstreamClient implements UpstreamClient {
     const now = Date.now();
     let online = 0;
     for (const p of this.latest.values()) {
-      const fresh = now - (this.lastSeen.get(p.id) ?? 0) <= this.offlineTimeoutFor(p.id);
-      const stat = this.statState.get(p.id);
-      const statOk = !stat || (!OFFLINE_CODES.has(stat.code) && !OFFLINE_NAMES.has(stat.name));
-      if (this.connected && p.online && fresh && statOk && !this.machineSilent(p.id, now)) online++;
+      if (this.isOnline(p.id, p, now)) online++;
     }
     const ioDevices = [...this.ioStates.values()].map(io => ({
       ip: io.ip, port: io.port, connected: io.connected,
@@ -1109,9 +1116,6 @@ export class MqttUpstreamClient implements UpstreamClient {
       const p = this.latest.get(id);
       const last = this.lastSeen.get(id) ?? null;
       const ageMs = last === null ? null : now - last;
-      const fresh = ageMs !== null && ageMs <= this.offlineTimeoutFor(id);
-      const stat = this.statState.get(id);
-      const statOk = !stat || (!OFFLINE_CODES.has(stat.code) && !OFFLINE_NAMES.has(stat.name));
       // 绑定关系用设备原始编号；点位键带 machineId 前缀，所以回退到 rawNumber 比对
       const bind = bindingBySensor.get(meta?.rawNumber ?? id) ?? null;
       sensors.push({
@@ -1124,7 +1128,7 @@ export class MqttUpstreamClient implements UpstreamClient {
         ip: meta?.ip ?? '',
         port: meta?.port ?? null,
         configured: this.configuredSensors.has(id),
-        online: this.connected && Boolean(p?.online) && fresh && statOk && !this.machineSilent(id, now),
+        online: this.isOnline(id, p, now),
         valueV: p ? p.fieldV : null,
         ageMs,
         doChannel: bind?.channel ?? null,
