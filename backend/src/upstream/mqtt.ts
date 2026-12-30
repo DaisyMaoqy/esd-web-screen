@@ -295,6 +295,8 @@ export class MqttUpstreamClient implements UpstreamClient {
   private readonly sampleDeltas = new Map<string, number[]>();
   private readonly lastSampleAt = new Map<string, number>();
   private readonly machineOf = new Map<string, string>();
+  /** 每台采集程序（machineId）最后一帧 SensorData 到达时间，用于整机停报整组降级 */
+  private readonly machineLastAt = new Map<string, number>();
   private readonly dataListeners = new Set<() => void>();
 
   /** 订阅「收到新传感器报文」：供 Poller 做合并推送（窗口由 CadenceController 决定） */
@@ -366,17 +368,20 @@ export class MqttUpstreamClient implements UpstreamClient {
     };
   }
 
-  private noteSampleArrival(sensorNumber: string, now: number): void {
-    const prev = this.lastSampleAt.get(sensorNumber) ?? 0;
-    this.lastSampleAt.set(sensorNumber, now);
+  private noteSampleArrival(id: string, now: number): void {
+    const prev = this.lastSampleAt.get(id) ?? 0;
+    this.lastSampleAt.set(id, now);
+    // 整机停报降级：记录该点位所属采集程序最后一帧时间
+    const machineId = this.machineOf.get(id) ?? id.slice(0, id.lastIndexOf(':'));
+    if (machineId) this.machineLastAt.set(machineId, now);
     if (!prev) return;
     const delta = now - prev;
     // 忽略异常间隔（时钟回跳 / 断线重连后的第一条），避免污染中位数
     if (delta < 1 || delta > 600_000) return;
-    const arr = this.sampleDeltas.get(sensorNumber) ?? [];
+    const arr = this.sampleDeltas.get(id) ?? [];
     arr.push(delta);
     if (arr.length > 60) arr.splice(0, arr.length - 60);
-    this.sampleDeltas.set(sensorNumber, arr);
+    this.sampleDeltas.set(id, arr);
   }
 
   /**
@@ -392,6 +397,18 @@ export class MqttUpstreamClient implements UpstreamClient {
       }
     }
     return env.MQTT_ONLINE_TIMEOUT_MS;
+  }
+
+  /**
+   * 整机停报降级：所属采集程序已超过 MQTT_MACHINE_SILENT_MS 没有任何点位上报，
+   * 则该机全部点位提前判离线（不等各点位单机超时）。从未见过该程序报文的不参与判定。
+   */
+  private machineSilent(id: string, now: number): boolean {
+    const machineId = this.machineOf.get(id);
+    if (!machineId) return false;
+    const last = this.machineLastAt.get(machineId);
+    if (last == null) return false;
+    return now - last > env.MQTT_MACHINE_SILENT_MS;
   }
 
   private countMessage(type: string): void {
@@ -866,8 +883,8 @@ export class MqttUpstreamClient implements UpstreamClient {
     const points: PointSnapshot[] = [...this.latest.values()].filter(p => !hidden.has(p.id)).map(p => {
       const seen = this.lastSeen.get(p.id) ?? 0;
       const fresh = now - seen <= this.offlineTimeoutFor(p.id);
-      // 断链时整体降级：保留最后值但标记离线，避免界面闪空
-      const online = this.connected && p.online && fresh;
+      // 断链时整体降级：保留最后值但标记离线，避免界面闪空；整机停报则整组提前判离线
+      const online = this.connected && p.online && fresh && !this.machineSilent(p.id, now);
       const hasValue = Number.isFinite(p.fieldV);
       const doStatus = this.fanStatusFromDo(p.id);
       const fanConfigured = doStatus != null;
@@ -1033,7 +1050,7 @@ export class MqttUpstreamClient implements UpstreamClient {
       const fresh = now - (this.lastSeen.get(p.id) ?? 0) <= this.offlineTimeoutFor(p.id);
       const stat = this.statState.get(p.id);
       const statOk = !stat || (!OFFLINE_CODES.has(stat.code) && !OFFLINE_NAMES.has(stat.name));
-      if (this.connected && p.online && fresh && statOk) online++;
+      if (this.connected && p.online && fresh && statOk && !this.machineSilent(p.id, now)) online++;
     }
     const ioDevices = [...this.ioStates.values()].map(io => ({
       ip: io.ip, port: io.port, connected: io.connected,
@@ -1100,7 +1117,7 @@ export class MqttUpstreamClient implements UpstreamClient {
         ip: meta?.ip ?? '',
         port: meta?.port ?? null,
         configured: this.configuredSensors.has(id),
-        online: this.connected && Boolean(p?.online) && fresh && statOk,
+        online: this.connected && Boolean(p?.online) && fresh && statOk && !this.machineSilent(id, now),
         valueV: p ? p.fieldV : null,
         ageMs,
         doChannel: bind?.channel ?? null,

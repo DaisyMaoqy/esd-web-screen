@@ -107,7 +107,10 @@ const schema = z.object({
   /** 单条报文最多记录多少字节，超出截断并标记 truncated */
   MQTT_RAW_LOG_MAX_PAYLOAD: z.coerce.number().int().min(256).default(4096),
   /** 一个点位超过该时长没有 SensorData 就判离线（ms） */
-  MQTT_ONLINE_TIMEOUT_MS: z.coerce.number().int().min(5000).default(30000),
+  MQTT_ONLINE_TIMEOUT_MS: z.coerce.number().int().min(5000).default(12000),
+  /** 整机停报降级：同一采集程序（machineId）超过该时长没有任何点位上报，则该程序整组点位提前判离线（ms），
+   *  不必逐点位等满单机超时；须大于常规帧间隔、小于 MQTT_ONLINE_TIMEOUT_MS 才生效 */
+  MQTT_MACHINE_SILENT_MS: z.coerce.number().int().min(2000).default(10000),
   /** AnalogIoState 每 200ms 上报，超过该时长没有新帧视为 IO 状态未知（ms） */
   MQTT_IO_STALE_MS: z.coerce.number().int().min(1000).default(5000),
   /** 风机 DO 写命令等待设备回执 analogIoWriteRet 的超时（ms）：超时按「未执行」处理，

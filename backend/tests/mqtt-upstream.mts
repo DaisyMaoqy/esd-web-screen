@@ -24,6 +24,9 @@ Object.assign(process.env, {
   MQTT_VOLTAGE_SCALE: '1',
   MQTT_VOLTAGE_FIELD: 'elec',
   MQTT_IO_STALE_MS: '5000',
+  // 缩短离线/整机停报阈值，便于在脚本内验证断流降级
+  MQTT_ONLINE_TIMEOUT_MS: '12000',
+  MQTT_MACHINE_SILENT_MS: '2000',
   // 本脚本的模拟网关不实现 analogIoWrite，控制命令应走「超时未回执」分支，缩短等待即可
   MQTT_COMMAND_TIMEOUT_MS: '600',
   LOG_LEVEL: 'error',
@@ -210,6 +213,13 @@ const byId2 = new Map(snap2.points.map(p => [p.id, p]));
 eq('多机合计点位数', snap2.points.length, 9);
 eq('机1 SN1 值未被覆盖', byId2.get(K('SN000001'))?.fieldV, 350);
 eq('机2 同编号独立成点', byId2.get(K('SN000001', 'machine-002'))?.fieldV, 880);
+
+/* ---------- 5c. 整机停报：超过 MACHINE_SILENT_MS 无任何点位上报 → 整组提前判离线 ---------- */
+await sleep(2400);
+const snap3 = await client.fetchSnapshot();
+const silentOnline = snap3.points.filter(p => p.online);
+eq('整机停报后整组离线(在线数)', silentOnline.length, 0);
+eq('整机停报后点位仍保留', snap3.points.length, 9);
 
 const blocked = await client.sendCommand(K('SN000001'), 'run', { enabled: true, host: '192.168.1.10', port: 5000, slaveId: 1, doChannel: 1, reverseDirection: false });
 eq('风机控制(网关未回执)被拒绝', blocked.accepted, false);
