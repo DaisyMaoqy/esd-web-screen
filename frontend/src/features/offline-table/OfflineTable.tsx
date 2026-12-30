@@ -30,6 +30,7 @@ export function OfflineTable({ snapshot, locked = false, onOpenDetail }: Props) 
       const open = onOpenDetail ? () => onOpenDetail?.(p.id) : undefined;
       return (
         <tr key={`${clone ? 'c-' : ''}${p.id}`} className={open ? 'row-link' : undefined}
+          data-row={p.id}
           title={open ? `点击查看 ${p.area} · ${p.name} 点位详情` : undefined}
           onClick={open}>
           <td>{p.area}</td>

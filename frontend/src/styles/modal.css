@@ -84,6 +84,8 @@
 .alarm-bar .ab-more{flex:none;font-size:var(--fs-xs);opacity:.75;font-variant-numeric:tabular-nums}
 @keyframes ab-fade{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
 .alarm-bar .ab-close{flex:none;background:none;border:none;color:inherit;opacity:.7;cursor:pointer;padding:0 2px;font-size:var(--fs-xs)}
+.alarm-bar.clickable{cursor:pointer}
+.alarm-bar.clickable:hover .ab-text{color:var(--text)}
 .alarm-bar .ab-close:hover{opacity:1}
 .alarm-bar.ab-1{border-color:rgba(var(--lv-1-rgb),.5);color:var(--lv-1);background:linear-gradient(90deg,rgba(var(--lv-1-rgb),.13),rgba(8,30,58,.45) 60%)}
 .alarm-bar.ab-1 .ab-dot{background:var(--lv-1);box-shadow:0 0 9px var(--lv-1);opacity:1}

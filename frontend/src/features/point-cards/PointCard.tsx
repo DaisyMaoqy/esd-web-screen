@@ -9,6 +9,8 @@ interface Props {
   authed: boolean;
   onNeedLogin: (hint?: string) => void;
   onNotify: (msg: string | null) => void;
+  /** 点击告警条定位：本轮高亮该卡片 */
+  focused?: boolean;
   /** 点击卡片查看点位详情（实时监测 / 历史回放），风机按钮区域不触发 */
   onOpenDetail: (id: string) => void;
 }
@@ -33,7 +35,7 @@ const baseHTML = <div className="base"><div className="ring2" /><div className="
 const SHOW_FAN_CONTROL = false;
 
 /** 单组「传感器 + 风机」卡片：风机工况用矢量 SVG 动态体现 */
-export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenDetail }: Props) {
+export function PointCard({ point, index, authed, onNeedLogin, onNotify, focused, onOpenDetail }: Props) {
   const id = String(index + 1).padStart(2, '0');
   // 卡片头部把身份写清楚：序号 / 厂区 / 点位名称 / 设备编号（多台采集程序时再补机器号，见 title）
   // 注意：`area` 是厂区（lineId，如 L1），不是串口链路（链路是 IP:端口，见链路配置与详情弹窗）
@@ -41,7 +43,7 @@ export function PointCard({ point, index, authed, onNeedLogin, onNotify, onOpenD
   // 离线点位保留最后一次数值，但不能让旧值继续冒充「当前值」：读数、级别、风机构况一律改成离线态
   const offline = !point.online;
   return (
-    <div className={`card ${point.level === 3 ? 'alert-3' : point.level === 2 ? 'alert-2' : ''} ${offline ? 'is-offline' : ''}`}
+    <div className={`card ${point.level === 3 ? 'alert-3' : point.level === 2 ? 'alert-2' : ''} ${offline ? 'is-offline' : ''} ${focused ? 'is-focus' : ''}`}
       data-card={point.id}
       title={`厂区 ${point.area} · 点位 ${point.name || '--'} · 设备 ${point.code}${machine ? ` · 机器 ${machine}` : ''}${offline ? ` · 已离线（最后上报 ${sinceText(point.updatedAt)}）` : ''}｜点击查看详情`}
       role="button" tabIndex={0}

@@ -11,6 +11,8 @@ interface Props {
   /** 未登录（无任何用户会话）：只播报「系统未启用」，不再提示登录，也不播点位告警 */
   locked?: boolean;
   onDismiss: () => void;
+  /** 点击当前告警条：定位到对应点位卡片 */
+  onLocate: (pointId: string) => void;
 }
 
 /** 每条告警在播报条上停留时长（ms）：多条时逐条轮播切换 */
@@ -33,7 +35,7 @@ interface AlarmItem {
  * 右侧 x/y 指示当前进度；鼠标悬停暂停，方便现场读某一条。
  * 优先级：离线 > 操作提示 > 当前告警 > 正常态。
  */
-export function Alerts({ snapshot, notice, conn, locked = false, onDismiss }: Props) {
+export function Alerts({ snapshot, notice, conn, locked = false, onDismiss, onLocate }: Props) {
   const [noticeAt, setNoticeAt] = useState(0);
   const [index, setIndex] = useState(0);
   const hoverRef = useRef(false);
@@ -85,6 +87,8 @@ export function Alerts({ snapshot, notice, conn, locked = false, onDismiss }: Pr
   const noticeAlive = Boolean(notice) && Date.now() - noticeAt < NOTICE_TTL_MS;
   const curIndex = Math.min(index, Math.max(0, alarms.length - 1));
   const current = alarms[curIndex];
+  /** 仅当前真实告警可点击定位到对应卡片；离线/操作提示/正常态不触发 */
+  const clickable = !locked && current && conn !== 'offline' && !noticeAlive;
 
   let lv: AlarmLevel | 'off' | 'lock' | 'none' = 'none';
   let text = '实时监控中 · 暂无告警';
@@ -108,14 +112,15 @@ export function Alerts({ snapshot, notice, conn, locked = false, onDismiss }: Pr
 
   return (
     <div
-      className={`alarm-bar ab-${lv}`}
+      className={`alarm-bar ab-${lv}${clickable ? ' clickable' : ''}`}
       role="status"
       aria-live="polite"
+      onClick={clickable && current ? () => onLocate(current.id) : undefined}
       onMouseEnter={() => { hoverRef.current = true; }}
       onMouseLeave={() => { hoverRef.current = false; }}
     >
       <span className="ab-dot" />
-      <span className="ab-text" key={current ? current.id : text} title={text}>{text}</span>
+      <span className="ab-text" key={current ? current.id : text} title={clickable ? `点击定位到 ${current.text}` : text}>{text}</span>
       {more > 1 && (
         <span className="ab-more" title={`当前共 ${more} 条告警，正在逐条轮播`}>{curIndex + 1}/{more}</span>
       )}

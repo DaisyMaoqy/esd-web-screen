@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useScreenData } from './core/useSnapshot.js';
 import { api, bootstrapSession, friendlyError, getAccessToken, getRole, onAuthChange } from './api/client.js';
 import type { UserRole } from './types/domain.js';
@@ -33,6 +33,21 @@ export default function App() {
   const openLogin = (hint?: string) => { setLoginHint(hint ?? null); setLoginOpen(true); };
   const closeLogin = () => { setLoginOpen(false); setLoginHint(null); };
   const [detailPointId, setDetailPointId] = useState<string | null>(null);
+  /** 告警条点击定位：当前需要滚动到并高亮的点位卡片 */
+  const [focusPointId, setFocusPointId] = useState<string | null>(null);
+  const focusTimer = useRef<number | undefined>(undefined);
+
+  /** 定位到对应点位卡片：等本轮快照渲染出卡片后滚动到视图内，并短暂高亮；卡片不在线时回退到表格行 */
+  const locatePoint = (pointId: string) => {
+    setFocusPointId(pointId);
+    window.clearTimeout(focusTimer.current);
+    focusTimer.current = window.setTimeout(() => setFocusPointId(null), 2600);
+    requestAnimationFrame(() => {
+      const sel = `[data-card="${CSS.escape(pointId)}"], [data-row="${CSS.escape(pointId)}"]`;
+      document.querySelector<HTMLElement>(sel)
+        ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+  };
   // 报警声：不同等级发不同音色/节奏；管理员点顶栏按钮 = 改配置里的总开关，其他人只在本地静音
 
   useEffect(() => {
@@ -68,11 +83,11 @@ export default function App() {
         soundOn={sound.soundOn} soundServerOn={sound.serverOn} soundReady={sound.ready} soundCanEdit={sound.canEdit}
         soundBusy={sound.pending} onToggleSound={() => void sound.toggle()} />
       {/* 告警播报条占位在顶栏下方，不再以浮层压住右上角点位读数；未登录只说「系统未启用」 */}
-      <Alerts snapshot={view} notice={notice} conn={conn} locked={locked} onDismiss={() => pushNotice(null)} />
+      <Alerts snapshot={view} notice={notice} conn={conn} locked={locked} onDismiss={() => pushNotice(null)} onLocate={locatePoint} />
       <div className="main">
         <OverviewPanel overview={view?.overview} />
         <PointCards snapshot={view} authed={isAdmin} locked={locked} onNeedLogin={openLogin}
-          onNotify={pushNotice} onOpenDetail={setDetailPointId} />
+          onNotify={pushNotice} onOpenDetail={setDetailPointId} focusPointId={focusPointId} />
       </div>
       <div className="bottom">
         <RealtimeTable snapshot={view} locked={locked} onOpenDetail={setDetailPointId} />

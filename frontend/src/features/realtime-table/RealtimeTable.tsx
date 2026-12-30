@@ -53,6 +53,7 @@ export function RealtimeTable({ snapshot, locked = false, onOpenDetail }: Props)
       const rowKey = `${clone ? 'c-' : ''}${pid ?? r.id}`;
       return (
         <tr key={rowKey} className={pid ? 'row-link' : undefined}
+          data-row={pid ?? undefined}
           title={pid ? `点击查看 ${r.area} · ${r.point} 点位详情` : undefined}
           role={pid && !clone ? 'button' : undefined}
           tabIndex={pid && !clone ? 0 : undefined}

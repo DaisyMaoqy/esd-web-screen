@@ -10,9 +10,11 @@ interface Props {
   onNeedLogin: (hint?: string) => void;
   onNotify: (msg: string | null) => void;
   onOpenDetail: (id: string) => void;
+  /** 告警条点击定位：需要高亮的点位卡片 */
+  focusPointId: string | null;
 }
 
-export function PointCards({ snapshot, authed, locked = false, onNeedLogin, onNotify, onOpenDetail }: Props) {
+export function PointCards({ snapshot, authed, locked = false, onNeedLogin, onNotify, onOpenDetail, focusPointId }: Props) {
   const known = locked ? [] : snapshot?.points ?? [];
   /**
    * 卡片区只放在线点位：离线点位的读数全是 --，摆一排「--」只会占版面、还会被当成实时值。
@@ -28,7 +30,7 @@ export function PointCards({ snapshot, authed, locked = false, onNeedLogin, onNo
       )}
       {points.map((p, i) => (
         <PointCard key={p.id} point={p} index={i} authed={authed} onNeedLogin={onNeedLogin}
-          onNotify={onNotify} onOpenDetail={onOpenDetail} />
+          onNotify={onNotify} onOpenDetail={onOpenDetail} focused={p.id === focusPointId} />
       ))}
     </div>
   );
