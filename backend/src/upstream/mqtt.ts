@@ -525,6 +525,13 @@ export class MqttUpstreamClient implements UpstreamClient {
     const rawV = num(m[env.MQTT_VOLTAGE_FIELD], NaN);
     const fieldV = Number.isFinite(rawV) ? rawV * env.MQTT_VOLTAGE_SCALE : Number.NaN;
     const statCode = m.stat === undefined || m.stat === null ? null : num(m.stat, -1);
+    // 数据帧自带状态时，以最新一帧自愈纠正历史 SensorStat 锁存的离线态：
+    // 上游串口/传感器恢复后未必补发一条在线 SensorStat，只靠 SensorStat 单向翻转会把点位永久卡在离线。
+    // 在线码（3/5/6）→ 清掉离线锁存；离线码（0/1/2/4）→ 记录离线；未带 stat 字段 → 沿用历史状态。
+    if (statCode !== null) {
+      if (ONLINE_CODES.has(statCode)) this.statState.delete(id);
+      else if (OFFLINE_CODES.has(statCode)) this.statState.set(id, { code: statCode, name: str(m.statName, ''), at: Date.now() });
+    }
     const statInfo = this.statState.get(id);
     const online =
       (statCode === null || !OFFLINE_CODES.has(statCode)) &&

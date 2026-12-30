@@ -214,6 +214,13 @@ eq('多机合计点位数', snap2.points.length, 9);
 eq('机1 SN1 值未被覆盖', byId2.get(K('SN000001'))?.fieldV, 350);
 eq('机2 同编号独立成点', byId2.get(K('SN000001', 'machine-002'))?.fieldV, 880);
 
+/* ---------- 5b2. 离线锁存自愈：恢复后只补发在线 SensorData(stat=5)，点位应自动回在线，不必等在线 SensorStat ---------- */
+device.publish(DATA_TOPIC, JSON.stringify(sensorData('SN000003', 700)));
+await sleep(400);
+const snap2b = await client.fetchSnapshot();
+const byId2b = new Map(snap2b.points.map(p => [p.id, p]));
+eq('SN3 在线数据帧自愈历史离线锁存', byId2b.get(K('SN000003'))?.online, true);
+
 /* ---------- 5c. 整机停报：超过 MACHINE_SILENT_MS 无任何点位上报 → 整组提前判离线 ---------- */
 await sleep(2400);
 const snap3 = await client.fetchSnapshot();
